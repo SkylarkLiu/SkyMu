@@ -1,0 +1,672 @@
+"use client";
+
+import Image from "next/image";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MutableRefObject,
+  type RefObject,
+} from "react";
+import { SoftButton } from "@/components/ui/soft-button";
+import type { RecommendationDebug, Track } from "@/features/music/provider";
+import { usePlayer } from "@/features/player/player-context";
+
+const defaultCover = "/covers/default-cover.svg";
+
+export function NowPlayingPanel() {
+  return (
+    <div data-testid="now-playing-panel" className="grid gap-8">
+      <PlayerFocus />
+      <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
+        <TrackQueue />
+        <RadioPanel />
+      </div>
+    </div>
+  );
+}
+
+function PlayerFocus() {
+  const player = usePlayer();
+  const current = player.current;
+  const title = current?.title ?? "Forever Young";
+  const artist = current?.artist ?? "艾怡良";
+  const reason = current?.reason ?? "克制的华语女声，像一束回头看的光。";
+  const coverUrl = current?.albumArtUrl ?? defaultCover;
+
+  return (
+    <section className="grid gap-6 rounded-xl border border-white/45 bg-white/30 p-4 shadow-soft backdrop-blur-[var(--blur-panel)] sm:p-5 md:gap-8 md:p-7 xl:grid-cols-[minmax(260px,360px)_minmax(0,1fr)]">
+      <div className="min-w-0">
+        <div className="relative mx-auto aspect-square w-full max-w-[min(68vw,300px)] overflow-hidden rounded-xl border border-white/55 bg-white/30 shadow-soft sm:max-w-[340px] xl:max-w-[360px]">
+          <Image
+            src={coverUrl}
+            alt={`${title} 封面`}
+            fill
+            priority
+            sizes="(min-width: 1280px) 360px, 90vw"
+            className="object-cover"
+            unoptimized={coverUrl.startsWith("http")}
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/14 via-transparent to-white/8" />
+        </div>
+      </div>
+
+      <div className="flex min-w-0 flex-col justify-center">
+        <p className="text-sm text-text-muted">
+          {player.isLoading
+            ? "正在读取房间状态"
+            : player.isPlaying
+              ? "正在播放"
+              : "已暂停"}
+        </p>
+        <h2 className="mt-4 max-w-3xl text-3xl font-normal leading-tight text-text-primary sm:text-4xl md:mt-5 md:text-5xl">
+          <span data-testid="current-track-title">{title}</span>
+        </h2>
+        <p className="mt-2 text-base text-text-secondary sm:text-lg">{artist}</p>
+        <p className="mt-5 max-w-2xl leading-7 text-text-secondary md:mt-7">
+          {reason}
+        </p>
+        {current?.playbackIssue ? (
+          <p
+            data-testid="playback-issue"
+            className="mt-5 rounded-lg border border-line-soft/45 bg-white/24 px-4 py-3 text-sm leading-6 text-text-secondary"
+          >
+            {current.playbackIssue.message}
+          </p>
+        ) : null}
+
+        <div className="mt-7 flex flex-wrap gap-3 md:mt-9">
+          <SoftButton
+            data-testid="player-previous"
+            disabled={player.isPending}
+            onClick={() => player.runCommand("previous")}
+          >
+            上一首
+          </SoftButton>
+          <SoftButton
+            data-testid="player-play-toggle"
+            disabled={player.isPending}
+            tone="filled"
+            onClick={() =>
+              player.needsUserGesture
+                ? player.resumePlayback()
+                : player.isPlaying
+                ? player.runCommand("pause")
+                : player.runCommand("resume")
+            }
+          >
+            {player.needsUserGesture ? "继续播放" : player.isPlaying ? "暂停" : "继续"}
+          </SoftButton>
+          <SoftButton
+            data-testid="player-next"
+            disabled={player.isPending}
+            onClick={() => player.runCommand("next")}
+          >
+            下一首
+          </SoftButton>
+        </div>
+
+        <ProgressControl />
+        <VolumeControl />
+      </div>
+    </section>
+  );
+}
+
+function TrackQueue() {
+  const player = usePlayer();
+  const activePlaylistId = player.playback?.playlist?.id ?? "seed";
+
+  return (
+    <aside
+      data-testid="track-queue"
+      className="min-w-0 self-start rounded-xl border border-line-soft/35 bg-white/20 p-4"
+    >
+      <p className="text-sm text-text-muted">播放队列</p>
+      <p className="mt-1 text-xs text-text-muted">
+        {player.playback?.playlist?.name ?? "当前歌单"} · 共 {player.queue.length} 首
+      </p>
+      <div
+        data-testid="playlist-switcher"
+        className="mt-4 grid grid-cols-2 rounded-full border border-white/35 bg-white/14 p-1"
+      >
+        <PlaylistSwitchButton
+          active={activePlaylistId === "seed"}
+          disabled={player.isLoadingPlaylist}
+          label="种子歌单"
+          onClick={() => player.loadPlaylist("seed")}
+        />
+        <PlaylistSwitchButton
+          active={activePlaylistId === "recommended"}
+          disabled={player.isLoadingPlaylist}
+          label="推荐歌单"
+          onClick={() => player.loadPlaylist("recommended")}
+        />
+      </div>
+      <button
+        data-testid="recommended-playlist-refresh"
+        className="mt-3 w-full rounded-full border border-white/35 bg-white/14 px-3 py-2 text-xs text-text-muted transition duration-[var(--dur-base)] ease-soft hover:border-white/55 hover:bg-white/26 hover:text-text-secondary disabled:opacity-45"
+        disabled={player.isLoadingPlaylist}
+        type="button"
+        onClick={() =>
+          player.loadPlaylist("recommended", {
+            forceRefresh: true,
+          })
+        }
+      >
+        {player.isLoadingPlaylist ? "正在刷新歌单" : "刷新推荐歌单"}
+      </button>
+      <div className="mt-5 grid max-h-[34rem] gap-2 overflow-y-auto pr-1">
+        {player.queue.map((track, index) => (
+          <QueueButton
+            key={track.id}
+            active={track.id === player.current?.id}
+            disabled={player.isPending}
+            index={index}
+            track={track}
+            onPlay={(trackId) => player.runCommand("play", trackId)}
+          />
+        ))}
+      </div>
+      <RecommendationDebugPanel debug={player.playback?.recommendationDebug} />
+    </aside>
+  );
+}
+
+function PlaylistSwitchButton({
+  active,
+  disabled,
+  label,
+  onClick,
+}: {
+  active: boolean;
+  disabled: boolean;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      className={`rounded-full px-3 py-2 text-xs transition duration-[var(--dur-base)] ease-soft disabled:opacity-45 ${
+        active
+          ? "border border-white/55 bg-white/48 text-text-primary shadow-soft"
+          : "border border-transparent text-text-muted hover:border-white/40 hover:bg-white/22 hover:text-text-secondary"
+      }`}
+      disabled={disabled || active}
+      type="button"
+      onClick={onClick}
+    >
+      {label}
+    </button>
+  );
+}
+
+function RecommendationDebugPanel({ debug }: { debug?: RecommendationDebug }) {
+  const [open, setOpen] = useState(false);
+  const summary = useMemo(() => {
+    if (!debug) {
+      return "等待推荐队列生成";
+    }
+
+    return `${debug.queued}/${debug.totalQueries} 入队 · ${debug.noResult} 无结果 · ${debug.filtered} 过滤`;
+  }, [debug]);
+
+  return (
+    <div className="mt-5 rounded-lg border border-white/30 bg-white/14 p-3 text-xs text-text-muted">
+      <button
+        data-testid="recommendation-debug-toggle"
+        className="flex w-full items-center justify-between gap-3 text-left transition duration-[var(--dur-base)] ease-soft hover:text-text-secondary"
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+      >
+        <span>
+          <span className="block text-sm text-text-secondary">推荐调试</span>
+          <span className="mt-1 block">{summary}</span>
+        </span>
+        <span className="shrink-0 rounded-full border border-white/35 bg-white/18 px-2 py-1">
+          {open ? "收起" : "展开"}
+        </span>
+      </button>
+
+      {open ? (
+        <div
+          data-testid="recommendation-debug-panel"
+          className="mt-4 max-h-72 overflow-y-auto pr-1"
+        >
+          {debug ? (
+            <div className="grid gap-2">
+              {debug.entries.map((entry, index) => (
+                <div
+                  key={`${entry.query}-${index}`}
+                  className="rounded-md border border-white/25 bg-white/12 px-3 py-2"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="min-w-0 truncate text-text-secondary">
+                      {entry.query}
+                    </p>
+                    <span className="shrink-0 rounded-full border border-white/30 bg-white/16 px-2 py-0.5">
+                      {recommendationStatusLabel(entry.status)}
+                    </span>
+                  </div>
+                  {entry.candidate ? (
+                    <p className="mt-2 truncate text-text-muted">
+                      命中：{entry.candidate.title} · {entry.candidate.artist}
+                    </p>
+                  ) : null}
+                  <p className="mt-1 leading-5">{entry.reason}</p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="leading-5">
+              当前还没有推荐调试信息。触发“按我的歌单推荐”或等待首页推荐队列刷新后会显示每条 seed query 的命中情况。
+            </p>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function recommendationStatusLabel(status: RecommendationDebug["entries"][number]["status"]) {
+  switch (status) {
+    case "queued":
+      return "已入队";
+    case "no_result":
+      return "无结果";
+    case "deduped_title":
+      return "同名过滤";
+    case "artist_limited":
+      return "歌手限制";
+    case "error":
+      return "请求失败";
+  }
+}
+
+function QueueButton({
+  active,
+  disabled,
+  index,
+  track,
+  onPlay,
+}: {
+  active: boolean;
+  disabled: boolean;
+  index: number;
+  track: Track;
+  onPlay: (trackId: string) => void;
+}) {
+  return (
+    <button
+      data-testid={`queue-track-${track.id}`}
+      className={`grid grid-cols-[2rem_minmax(0,1fr)_auto] gap-2 rounded-lg border px-3 py-3 text-left transition duration-[var(--dur-base)] ease-soft hover:border-white/65 hover:bg-white/34 ${
+        active ? "border-white/80 bg-white/52 shadow-soft" : "border-transparent bg-white/10"
+      }`}
+      disabled={disabled}
+      onClick={() => onPlay(track.id)}
+    >
+      <span className={`text-xs leading-6 ${active ? "text-text-secondary" : "text-text-muted"}`}>
+        {String(index + 1).padStart(2, "0")}
+      </span>
+      <span className="min-w-0">
+        <span className={`block truncate text-sm leading-6 ${active ? "text-text-primary" : "text-text-secondary"}`}>
+          {track.title}
+        </span>
+        <span className="block truncate text-xs leading-5 text-text-muted">
+          {track.artist}
+        </span>
+      </span>
+      {active ? (
+        <span className="self-start rounded-full border border-white/55 bg-white/40 px-2 py-1 text-[10px] leading-none text-text-secondary">
+          正在播放
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
+function RadioPanel() {
+  const player = usePlayer();
+  const [captionMode, setCaptionMode] = useState<"radio" | "lyrics">("radio");
+  const captionItems =
+    captionMode === "radio"
+      ? player.radioSubtitles.map((subtitle) => ({
+          key: `${subtitle.startMs}-${subtitle.text}`,
+          text: subtitle.text,
+        }))
+      : player.lyricLines.map((line) => ({
+          key: `${line.startMs}-${line.text}`,
+          text: line.text,
+        }));
+  const activeCaptionIndex =
+    captionMode === "radio" ? player.radioCaptionIndex : player.lyricLineIndex;
+
+  useEffect(() => {
+    if (
+      captionMode !== "radio" ||
+      !player.radioStatus.includes("电台文案已结束") ||
+      player.lyricLines.length === 0
+    ) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => setCaptionMode("lyrics"), 0);
+    return () => window.clearTimeout(timer);
+  }, [captionMode, player.lyricLines.length, player.radioStatus]);
+
+  return (
+    <section data-testid="radio-panel" className="min-w-0">
+      <div className="grid gap-5">
+        <div className="rounded-xl border border-line-soft/40 bg-white/24 p-5">
+          <div className="flex items-center justify-between gap-4">
+            <p className="text-sm text-text-muted">电台文案</p>
+            <SoftButton
+              data-testid="radio-render-button"
+              disabled={player.isPending}
+              onClick={player.renderCurrentRadio}
+            >
+              重新生成电台播报
+            </SoftButton>
+          </div>
+          <p
+            data-testid="radio-script"
+            className="mt-5 max-w-2xl leading-7 text-text-secondary"
+          >
+            {player.radioScript}
+          </p>
+          {player.radioEpisode?.scriptNotice ? (
+            <p
+              data-testid="radio-script-notice"
+              className="mt-4 text-xs leading-5 text-text-muted"
+            >
+              {player.radioEpisode.scriptNotice}
+            </p>
+          ) : null}
+          {player.radioEpisode?.scriptCacheHit ? (
+            <p className="mt-4 text-xs leading-5 text-text-muted">
+              已使用本地保存的电台文案。
+            </p>
+          ) : null}
+          {player.preloadedNextEpisode ? (
+            <p className="mt-4 text-xs leading-5 text-text-muted">
+              已预载下一首电台文案：{player.preloadedNextEpisode.title}
+            </p>
+          ) : null}
+          <div
+            data-testid="radio-script-cache-debug"
+            className="mt-5 rounded-lg border border-white/30 bg-white/14 px-4 py-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-xs text-text-muted">文案来源 / 缓存状态</p>
+                <p className="mt-1 text-xs leading-5 text-text-secondary">
+                  {player.radioCacheStatus}
+                </p>
+              </div>
+              <button
+                data-testid="radio-script-cache-clear"
+                className="rounded-full border border-white/35 bg-white/16 px-3 py-2 text-xs text-text-secondary transition duration-[var(--dur-base)] ease-soft hover:border-white/60 hover:bg-white/28 disabled:opacity-45"
+                disabled={player.isClearingRadioCache || !player.current}
+                type="button"
+                onClick={player.clearCurrentRadioScriptCache}
+              >
+                {player.isClearingRadioCache ? "清除中" : "清除本地文案"}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-line-soft/40 bg-white/20 p-5">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-2">
+              <button
+                className={`rounded-full border px-3 py-1 text-xs transition duration-[var(--dur-base)] ${
+                  captionMode === "radio"
+                    ? "border-white/60 bg-white/44 text-text-secondary"
+                    : "border-transparent bg-white/14 text-text-muted"
+                }`}
+                type="button"
+                onClick={() => setCaptionMode("radio")}
+              >
+                电台字幕
+              </button>
+              <button
+                className={`rounded-full border px-3 py-1 text-xs transition duration-[var(--dur-base)] ${
+                  captionMode === "lyrics"
+                    ? "border-white/60 bg-white/44 text-text-secondary"
+                    : "border-transparent bg-white/14 text-text-muted"
+                }`}
+                type="button"
+                onClick={() => setCaptionMode("lyrics")}
+              >
+                歌曲歌词
+              </button>
+            </div>
+            <p className="text-xs text-text-muted">
+              {player.radioStatus}
+              {player.effectiveVolume < player.userVolume
+                ? ` 音乐音量 ${Math.round(player.effectiveVolume * 100)}%。`
+                : ""}
+            </p>
+          </div>
+          <div className="mt-5 min-h-[7rem] rounded-lg border border-white/35 bg-white/22 px-5 py-5 transition duration-[var(--dur-slow)] ease-soft">
+            {captionItems.length > 0 ? (
+              <SyncedCaptionList
+                activeIndex={activeCaptionIndex}
+                items={captionItems}
+              />
+            ) : (
+              <p
+                data-testid="radio-caption"
+                className="text-lg leading-8 text-text-secondary transition-opacity duration-[var(--dur-slow)]"
+              >
+                {captionMode === "lyrics" ? "暂无可显示歌词。" : player.radioCaption}
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function SyncedCaptionList({
+  activeIndex,
+  items,
+}: {
+  activeIndex: number;
+  items: Array<{ key: string; text: string }>;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const activeRef = useRef<HTMLParagraphElement>(null);
+  const autoFollowPausedUntilRef = useRef(0);
+  const resumeTimerRef = useRef<number | undefined>(undefined);
+  const programmaticScrollRef = useRef(false);
+
+  useEffect(() => {
+    if (Date.now() < autoFollowPausedUntilRef.current) {
+      return;
+    }
+
+    scrollActiveCaptionIntoContainer({
+      activeElement: activeRef.current,
+      container: containerRef.current,
+      programmaticScrollRef,
+    });
+  }, [activeIndex]);
+
+  useEffect(() => {
+    return () => {
+      if (resumeTimerRef.current !== undefined) {
+        window.clearTimeout(resumeTimerRef.current);
+      }
+    };
+  }, []);
+
+  function handleUserScroll() {
+    if (programmaticScrollRef.current) {
+      return;
+    }
+
+    autoFollowPausedUntilRef.current = Date.now() + 3_000;
+
+    if (resumeTimerRef.current !== undefined) {
+      window.clearTimeout(resumeTimerRef.current);
+    }
+
+    resumeTimerRef.current = window.setTimeout(() => {
+      autoFollowPausedUntilRef.current = 0;
+      scrollActiveCaptionIntoContainer({
+        activeElement: activeRef.current,
+        container: containerRef.current,
+        programmaticScrollRef,
+      });
+    }, 3_000);
+  }
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative max-h-56 overflow-y-auto pr-1"
+      onScroll={handleUserScroll}
+    >
+      <div className="pointer-events-none sticky top-1/2 h-px -translate-y-1/2 border-t border-white/35" />
+      <div className="grid gap-3 py-20">
+        {items.map((item, index) => {
+          const active = index === activeIndex;
+
+          return (
+            <CaptionLine
+              key={item.key}
+              active={active}
+              lineRef={active ? activeRef : undefined}
+              text={item.text}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function scrollActiveCaptionIntoContainer({
+  activeElement,
+  container,
+  programmaticScrollRef,
+}: {
+  activeElement: HTMLElement | null;
+  container: HTMLElement | null;
+  programmaticScrollRef: MutableRefObject<boolean>;
+}) {
+  if (!activeElement || !container) {
+    return;
+  }
+
+  const targetTop =
+    activeElement.offsetTop -
+    container.clientHeight / 2 +
+    activeElement.clientHeight / 2;
+
+  programmaticScrollRef.current = true;
+  container.scrollTo({
+    top: Math.max(0, targetTop),
+    behavior: "smooth",
+  });
+
+  window.setTimeout(() => {
+    programmaticScrollRef.current = false;
+  }, 350);
+}
+
+function CaptionLine({
+  active,
+  lineRef,
+  text,
+}: {
+  active: boolean;
+  lineRef?: RefObject<HTMLParagraphElement | null>;
+  text: string;
+}) {
+  return (
+    <p
+      ref={lineRef}
+      data-testid={active ? "radio-caption" : undefined}
+      className={`rounded-md px-3 py-2 text-center leading-7 transition duration-[var(--dur-slow)] ease-soft ${
+        active
+          ? "border border-white/65 bg-white/52 text-lg font-medium text-text-primary shadow-soft blur-0"
+          : "text-sm text-text-muted opacity-35 blur-[0.45px]"
+      }`}
+    >
+      {text}
+    </p>
+  );
+}
+
+function ProgressControl() {
+  const player = usePlayer();
+  const durationMs = Math.max(1, player.durationMs);
+  const progress = Math.min(100, Math.max(0, (player.progressMs / durationMs) * 100));
+
+  return (
+    <div className="mt-7 rounded-xl border border-line-soft/35 bg-white/22 p-4 md:mt-9">
+      <div className="flex items-center justify-between gap-4 text-xs text-text-muted">
+        <span>{formatTime(player.progressMs)}</span>
+        <span>{formatTime(player.durationMs)}</span>
+      </div>
+      <input
+        data-testid="track-progress"
+        aria-label="歌曲进度"
+        className="skymu-range mt-4 w-full"
+        max={durationMs}
+        min={0}
+        step={1_000}
+        style={rangeProgressStyle(progress)}
+        type="range"
+        value={Math.min(player.progressMs, durationMs)}
+        onChange={(event) => player.seekTo(Number(event.target.value))}
+      />
+    </div>
+  );
+}
+
+function VolumeControl() {
+  const player = usePlayer();
+  const volumeProgress = Math.min(100, Math.max(0, player.userVolume * 100));
+
+  return (
+    <div className="mt-4 rounded-xl border border-line-soft/35 bg-white/20 p-4">
+      <div className="flex items-center justify-between gap-4">
+        <p className="text-sm text-text-muted">音量</p>
+        <p data-testid="volume-value" className="text-xs text-text-muted">
+          {Math.round(player.userVolume * 100)}%
+        </p>
+      </div>
+      <input
+        data-testid="volume-slider"
+        aria-label="音量"
+        className="skymu-range mt-4 w-full"
+        max={1}
+        min={0}
+        step={0.01}
+        style={rangeProgressStyle(volumeProgress)}
+        type="range"
+        value={player.userVolume}
+        onChange={(event) => player.setUserVolume(Number(event.target.value))}
+      />
+    </div>
+  );
+}
+
+function rangeProgressStyle(progress: number) {
+  return {
+    "--range-progress": `${progress}%`,
+  } as CSSProperties;
+}
+
+function formatTime(ms: number) {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1_000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}

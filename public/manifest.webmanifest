@@ -1,0 +1,18 @@
+{
+  "name": "SkyMu",
+  "short_name": "SkyMu",
+  "description": "A quiet personal music agent powered by GLM.",
+  "start_url": "/now",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F2EEE8",
+  "theme_color": "#F2EEE8",
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

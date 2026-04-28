@@ -1,0 +1,129 @@
+{
+  "name": "SkyMu 初始歌单",
+  "source": "user_screenshot_2026_04",
+  "tracks": [
+    {
+      "title": "最初的记忆",
+      "artist": "徐佳莹",
+      "album": "夏至未至 影视原声带",
+      "notes": "电视剧《夏至未至》相关曲目",
+      "moodTags": [
+        "怀旧",
+        "温柔",
+        "忧伤"
+      ],
+      "sourceTags": [
+        "影视原声",
+        "华语流行",
+        "女声抒情"
+      ],
+      "vocalType": "女声",
+      "energy": 2
+    },
+    {
+      "title": "Don't Break My Heart",
+      "artist": "黑豹乐队",
+      "album": "黑豹",
+      "notes": "华语摇滚经典",
+      "moodTags": [
+        "激昂",
+        "宣泄",
+        "硬朗"
+      ],
+      "sourceTags": [
+        "华语摇滚",
+        "经典老歌"
+      ],
+      "vocalType": "男声",
+      "energy": 4
+    },
+    {
+      "title": "Forever Young",
+      "artist": "艾怡良",
+      "album": "垂直活着，水平留恋着。",
+      "notes": "华语女声，克制但有情绪张力",
+      "moodTags": [
+        "克制",
+        "回望",
+        "不舍"
+      ],
+      "sourceTags": [
+        "华语流行",
+        "女声抒情",
+        "金马原声"
+      ],
+      "vocalType": "女声",
+      "energy": 2
+    },
+    {
+      "title": "勿hear",
+      "artist": "雪碧今天不赖床 / 嘉恩",
+      "album": "勿hear",
+      "notes": "截图可见曲目，专辑同名单曲",
+      "moodTags": [
+        "疏离",
+        "轻快",
+        "独立"
+      ],
+      "sourceTags": [
+        "华语独立",
+        "翻唱",
+        "双人合唱"
+      ],
+      "vocalType": "男女合唱",
+      "energy": 2
+    },
+    {
+      "title": "Komm, süsser Tod / 甘き死よ、来たれ",
+      "artist": "Arianne Schreiber",
+      "album": "EVANGELION 原声相关",
+      "notes": "动漫原声，末世感与抒情女声",
+      "moodTags": [
+        "末世",
+        "失重",
+        "柔软"
+      ],
+      "sourceTags": [
+        "动漫原声",
+        "德语",
+        "末世感"
+      ],
+      "vocalType": "女声",
+      "energy": 3
+    },
+    {
+      "title": "中间人",
+      "artist": "Ice Paper",
+      "album": "中间人",
+      "notes": "华语流行 / 说唱气质",
+      "moodTags": [
+        "冷感",
+        "诚实",
+        "疏离"
+      ],
+      "sourceTags": [
+        "华语流行",
+        "说唱",
+        "电子"
+      ],
+      "vocalType": "男声",
+      "energy": 3
+    },
+    {
+      "title": "Sign of the Times",
+      "artist": "Harry Styles",
+      "album": "Harry Styles",
+      "notes": "歌曲节奏感强烈，旋律优美，歌词充满情感。",
+      "moodTags": [
+        "抒情",
+        "流行"
+      ],
+      "sourceTags": [
+        "英国",
+        "流行音乐"
+      ],
+      "vocalType": "男声",
+      "energy": 4
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+.next/
+node_modules/
+test-results/
+playwright-report/
+.env*
+!.env.example
+.workbuddy/
+data/*.sqlite
+data/*.sqlite-*
+data/radio-scripts.json
+data/recommended-playlist.json
+public/audio/tts/
+tests/e2e/.tmp/
+tests/.tmp-*/

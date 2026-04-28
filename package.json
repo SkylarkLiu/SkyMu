@@ -1,0 +1,48 @@
+{
+  "name": "skymu",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SkyMu personal music agent PWA.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "e2e": "GLM_API_KEY= SKYMU_MUSIC_PROVIDER=mock VOICE_PROVIDER=mock SKYMU_DB_PATH=./tests/e2e/.tmp/skymu-e2e.sqlite SKYMU_MOCK_STREAM_URL=/audio/e2e-stream.mp3 next build && playwright test",
+    "smoke:netease": "node scripts/netease-smoke.mjs",
+    "analyze:playlist": "node scripts/analyze-playlist.mjs",
+    "netease:auth": "node scripts/netease-auth.mjs"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5.90.10",
+    "NeteaseCloudMusicApi": "^4.31.0",
+    "next": "^16.0.8",
+    "pino": "^10.1.0",
+    "react": "^19.2.1",
+    "react-dom": "^19.2.1",
+    "zod": "^4.1.13",
+    "zustand": "^5.0.9"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3.3.3",
+    "@playwright/test": "^1.57.0",
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.0",
+    "@types/node": "^24.10.1",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.1.1",
+    "autoprefixer": "^10.4.23",
+    "eslint": "^9.39.1",
+    "eslint-config-next": "^16.0.8",
+    "jsdom": "^27.2.0",
+    "postcss": "^8.5.6",
+    "prettier": "^3.7.4",
+    "tailwindcss": "^3.4.18",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.15"
+  },
+  "packageManager": "pnpm@10.33.0"
+}

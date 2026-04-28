@@ -1,0 +1,14 @@
+{
+  "seeds": [
+    {
+      "name": "Quiet Focus",
+      "mood": "calm",
+      "scene": "writing"
+    },
+    {
+      "name": "Late Room",
+      "mood": "dim",
+      "scene": "night"
+    }
+  ]
+}
