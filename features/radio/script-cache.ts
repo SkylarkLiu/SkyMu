@@ -23,11 +23,12 @@ const cacheFileSchema = z.object({
 
 export type RadioScriptCacheEntry = z.infer<typeof cacheEntrySchema>;
 type RadioScriptCacheFile = z.infer<typeof cacheFileSchema>;
+const RADIO_SCRIPT_RULE_VERSION = "no-time-no-next-v1";
 
 export function createRadioScriptCacheKey(input: RadioRenderRequest) {
   const tone = input.tone ?? "quiet_gallery";
   const identity = [
-    input.currentTrack.id,
+    RADIO_SCRIPT_RULE_VERSION,
     normalizeCachePart(input.currentTrack.title),
     normalizeCachePart(input.currentTrack.artist),
     tone,

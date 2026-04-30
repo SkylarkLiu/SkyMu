@@ -49,6 +49,8 @@ export const radioRenderResponseSchema = z.object({
   scriptNotice: z.string().optional(),
   scriptCacheHit: z.boolean().optional(),
   audioUrl: z.string(),
+  ttsCacheKey: z.string().optional(),
+  ttsCacheHit: z.boolean().optional(),
   durationMs: z.number().int().nonnegative(),
   subtitles: z.array(radioSubtitleSchema),
   ducking: z.object({

@@ -37,6 +37,10 @@ import {
 } from "@/features/voice/voice-presets";
 
 type PlayerCommand = "play" | "pause" | "resume" | "previous" | "next";
+type PreparedPlayback = {
+  track: Track;
+  episode?: RadioRenderResponse;
+};
 
 type PlayerContextValue = {
   playback?: PlaybackState;
@@ -79,12 +83,15 @@ type PlayerContextValue = {
 };
 
 const PlayerContext = createContext<PlayerContextValue | undefined>(undefined);
+const SILENT_AUDIO_URL =
+  "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA=";
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const musicAudioRef = useRef<HTMLAudioElement>(null);
   const radioAudioRef = useRef<HTMLAudioElement>(null);
   const duckingTimerRef = useRef<number | undefined>(undefined);
+  const captionFrameRef = useRef<number | undefined>(undefined);
   const [radioEpisode, setRadioEpisode] = useState<RadioRenderResponse>();
   const [preloadedNextEpisode, setPreloadedNextEpisode] =
     useState<RadioRenderResponse>();
@@ -97,12 +104,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [needsUserGesture, setNeedsUserGesture] = useState(false);
   const [radioCacheStatus, setRadioCacheStatus] = useState("等待电台文案生成。");
   const [isClearingRadioCache, setIsClearingRadioCache] = useState(false);
+  const [isPreparingPlayback, setIsPreparingPlayback] = useState(false);
   const [activeStage, setActiveStage] = useState<"idle" | "radio" | "music">("idle");
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [musicAudioElement, setMusicAudioElement] =
     useState<HTMLAudioElement | null>(null);
   const [radioVoicePresetId, setRadioVoicePresetId] =
-    useState<VoicePresetId>("yujie");
+    useState<VoicePresetId>("luoli");
   const lastPreparedTrackIdRef = useRef<string | undefined>(undefined);
   const activeRadioEpisodeRef = useRef<RadioRenderResponse | undefined>(undefined);
 
@@ -176,14 +184,33 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   );
   const radioScript = radioEpisode?.script ?? buildFallbackScript(current);
 
-  const unlockAudio = useCallback(() => {
+  const unlockAudio = useCallback(async () => {
     if (audioUnlocked) {
       return;
     }
 
     const radioAudio = radioAudioRef.current;
     const musicAudio = musicAudioRef.current;
-    radioAudio?.load();
+    if (radioAudio) {
+      const previousSrc = radioAudio.getAttribute("src");
+      const previousMuted = radioAudio.muted;
+      if (!previousSrc) {
+        radioAudio.src = SILENT_AUDIO_URL;
+      }
+      radioAudio.muted = true;
+      await radioAudio
+        .play()
+        .then(() => {
+          radioAudio.pause();
+          radioAudio.currentTime = 0;
+        })
+        .catch(() => undefined);
+      radioAudio.muted = previousMuted;
+      if (!previousSrc) {
+        radioAudio.removeAttribute("src");
+        radioAudio.load();
+      }
+    }
     musicAudio?.load();
     setAudioUnlocked(true);
   }, [audioUnlocked]);
@@ -212,78 +239,92 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [radioVoicePresetId],
   );
 
-  const startSong = useCallback(() => {
+  const startSong = useCallback((track = current) => {
     const audio = musicAudioRef.current;
-    if (!audio || !current?.streamUrl) {
+    if (!audio || !track?.streamUrl) {
       setRadioStatus(
-        current?.source === "lx"
+        track?.source === "lx"
           ? "已交给 LX Music 本地播放器播放。"
-          : current?.playbackIssue?.message ?? "当前歌曲没有可播放音频。",
+          : track?.playbackIssue?.message ?? "当前歌曲没有可播放音频。",
       );
-      return;
+      return Promise.resolve(false);
     }
 
+    if (audio.getAttribute("src") !== track.streamUrl) {
+      audio.src = track.streamUrl;
+      audio.load();
+    }
     audio.volume = effectiveVolume;
     setActiveStage("music");
-    void audio.play().catch(() => {
-      setNeedsUserGesture(true);
-      setRadioStatus("浏览器暂未允许播放歌曲，请再点一次播放。");
-    });
+    return audio
+      .play()
+      .then(() => true)
+      .catch(() => {
+        setNeedsUserGesture(true);
+        setRadioStatus("浏览器暂未允许播放歌曲，请再点一次播放。");
+        return false;
+      });
   }, [
-    current?.playbackIssue?.message,
-    current?.source,
-    current?.streamUrl,
+    current,
     effectiveVolume,
   ]);
 
+  const loadRadioAudio = useCallback((episode: RadioRenderResponse | undefined) => {
+    const radioAudio = radioAudioRef.current;
+    if (!episode?.audioUrl || !radioAudio) {
+      return Promise.resolve(false);
+    }
+
+    setRadioStatus("正在加载电台声音。");
+    radioAudio.src = episode.audioUrl;
+    radioAudio.currentTime = 0;
+    radioAudio.preload = "auto";
+    radioAudio.load();
+
+    if (radioAudio.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+      return Promise.resolve(true);
+    }
+
+    return new Promise<boolean>((resolve) => {
+      let settled = false;
+      const finish = (ready: boolean) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        window.clearTimeout(timeout);
+        radioAudio.removeEventListener("canplay", onCanPlay);
+        radioAudio.removeEventListener("loadeddata", onCanPlay);
+        radioAudio.removeEventListener("error", onError);
+        resolve(ready);
+      };
+      const onCanPlay = () => finish(true);
+      const onError = () => finish(false);
+      const timeout = window.setTimeout(() => finish(true), 4_000);
+
+      radioAudio.addEventListener("canplay", onCanPlay, { once: true });
+      radioAudio.addEventListener("loadeddata", onCanPlay, { once: true });
+      radioAudio.addEventListener("error", onError, { once: true });
+    });
+  }, []);
+
   const playEpisodeOverPrelude = useCallback(
-    (episode: RadioRenderResponse | undefined) => {
-      unlockAudio();
+    async (episode: RadioRenderResponse | undefined, track = current) => {
+      await unlockAudio();
       activeRadioEpisodeRef.current = episode;
       setRadioEpisode(episode);
       setCaptionMs(0);
-      startSong();
 
       if (!episode?.audioUrl || !radioAudioRef.current) {
+        await startSong(track);
         return;
       }
 
       const radioAudio = radioAudioRef.current;
-      radioAudio.src = episode.audioUrl;
-      radioAudio.currentTime = 0;
-      setActiveStage("radio");
-      applyDuckingPlan({
-        episode,
-        userVolume,
-        setDuckedVolume,
-        timerRef: duckingTimerRef,
-      });
-      void radioAudio.play().catch(() => {
-        setNeedsUserGesture(true);
-        setRadioStatus("当前文案未被播放。歌曲会先继续播放。");
-      });
-    },
-    [startSong, unlockAudio, userVolume],
-  );
-
-  const playPreloadedEpisodeForTrack = useCallback(
-    (trackId: string) => {
-      const episode =
-        preloadedNextEpisode?.trackId === trackId ? preloadedNextEpisode : undefined;
-
-      if (!episode?.audioUrl || !radioAudioRef.current) {
-        return false;
+      if (radioAudio.getAttribute("src") !== episode.audioUrl) {
+        radioAudio.src = episode.audioUrl;
+        radioAudio.load();
       }
-
-      unlockAudio();
-      activeRadioEpisodeRef.current = episode;
-      lastPreparedTrackIdRef.current = trackId;
-      setRadioEpisode(episode);
-      setPreloadedNextEpisode(undefined);
-      setCaptionMs(0);
-
-      const radioAudio = radioAudioRef.current;
-      radioAudio.src = episode.audioUrl;
       radioAudio.currentTime = 0;
       setActiveStage("radio");
       applyDuckingPlan({
@@ -292,23 +333,34 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         setDuckedVolume,
         timerRef: duckingTimerRef,
       });
-      void radioAudio.play().catch(() => {
+      const radioStarted = await radioAudio.play().then(() => true).catch(() => {
         setNeedsUserGesture(true);
-        setRadioStatus("当前文案未被播放。浏览器没有允许这段电台音频自动开始。");
+        setRadioStatus("当前文案未被播放。请再点一次播放。");
+        return false;
       });
-      return true;
+      if (!radioStarted) {
+        musicAudioRef.current?.pause();
+        restoreMusicVolume({
+          episode,
+          targetVolume: userVolume,
+          setDuckedVolume,
+          timerRef: duckingTimerRef,
+        });
+        return;
+      }
+      await startSong(track);
     },
-    [preloadedNextEpisode, unlockAudio, userVolume],
+    [current, startSong, unlockAudio, userVolume],
   );
 
   const resumePlayback = useCallback(() => {
     if (radioEpisode?.trackId === current?.id && radioEpisode?.audioUrl) {
-      playEpisodeOverPrelude(radioEpisode);
+      void playEpisodeOverPrelude(radioEpisode, current);
       return;
     }
 
-    startSong();
-  }, [current?.id, playEpisodeOverPrelude, radioEpisode, startSong]);
+    void startSong();
+  }, [current, playEpisodeOverPrelude, radioEpisode, startSong]);
 
   const prepareTrackIntro = useCallback(
     async (
@@ -316,15 +368,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       playbackQueue: Track[],
       options?: { forceRefresh?: boolean },
     ) => {
-      setRadioStatus("正在生成电台文案。");
+      setRadioStatus("正在准备电台文案与声音。");
       lastPreparedTrackIdRef.current = track.id;
 
-      if (preloadedNextEpisode?.trackId !== track.id) {
-        startSong();
-      }
-
       const episode =
-        preloadedNextEpisode?.trackId === track.id
+        !options?.forceRefresh && preloadedNextEpisode?.trackId === track.id
           ? preloadedNextEpisode
           : await renderRadioEpisode({
               currentTrack: toRadioTrack(track),
@@ -334,15 +382,80 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             }, options);
       setPreloadedNextEpisode(undefined);
       setRadioCacheStatus(formatRadioCacheStatus(episode));
-      playEpisodeOverPrelude(episode);
-      void preloadNextRadio(track, playbackQueue);
+      await loadRadioAudio(episode);
+      return episode;
+    },
+    [loadRadioAudio, preloadedNextEpisode, radioVoicePresetId],
+  );
+
+  const preparePlayback = useCallback(
+    async (
+      track: Track,
+      playbackQueue: Track[],
+      options?: { forceRefresh?: boolean },
+    ): Promise<PreparedPlayback> => {
+      const episode = await prepareTrackIntro(track, playbackQueue, options);
+      return { track, episode };
+    },
+    [prepareTrackIntro],
+  );
+
+  const startPreparedPlayback = useCallback(
+    async ({ track, episode }: PreparedPlayback) => {
+      lastPreparedTrackIdRef.current = track.id;
+      await playEpisodeOverPrelude(episode, track);
+      void preloadNextRadio(track, queue);
     },
     [
       playEpisodeOverPrelude,
-      preloadedNextEpisode,
       preloadNextRadio,
-      radioVoicePresetId,
-      startSong,
+      queue,
+    ],
+  );
+
+  const runPreparedCommand = useCallback(
+    async (command: Exclude<PlayerCommand, "pause">, trackId?: string) => {
+      if (isPreparingPlayback) {
+        return;
+      }
+
+      setIsPreparingPlayback(true);
+      await unlockAudio();
+      try {
+        const targetTrack = resolveCommandTrack(command, trackId, current, queue);
+        if (!targetTrack) {
+          const result = await control.mutateAsync({ command, trackId });
+          if (isPlaybackState(result)) {
+            queryClient.setQueryData(["music", "current"], result);
+          }
+          return;
+        }
+
+        const prepared = await preparePlayback(targetTrack, queue);
+        const result = await control.mutateAsync({ command, trackId });
+        const playbackTrack = isPlaybackState(result) ? result.current : targetTrack;
+
+        if (isPlaybackState(result)) {
+          queryClient.setQueryData(["music", "current"], result);
+        }
+
+        await startPreparedPlayback({
+          track: playbackTrack,
+          episode: prepared.episode,
+        });
+      } finally {
+        setIsPreparingPlayback(false);
+      }
+    },
+    [
+      control,
+      current,
+      isPreparingPlayback,
+      preparePlayback,
+      queryClient,
+      queue,
+      startPreparedPlayback,
+      unlockAudio,
     ],
   );
 
@@ -350,8 +463,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (!current) {
       return;
     }
-    void prepareTrackIntro(current, queue, { forceRefresh: true });
-  }, [current, prepareTrackIntro, queue]);
+    void preparePlayback(current, queue, { forceRefresh: true })
+      .then(startPreparedPlayback)
+      .catch((error) => {
+        setRadioStatus(
+          error instanceof Error ? error.message : "电台播报生成失败。",
+        );
+      });
+  }, [current, preparePlayback, queue, startPreparedPlayback]);
 
   const clearCurrentRadioScriptCache = useCallback(() => {
     if (!current) {
@@ -380,39 +499,26 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const runCommand = useCallback(
     (command: PlayerCommand, trackId?: string) => {
-      unlockAudio();
-
-      if (command === "resume" && current && radioEpisode?.trackId === current.id) {
-        playEpisodeOverPrelude(radioEpisode);
+      if (command === "pause") {
+        control.mutate({ command, trackId });
+        return;
       }
 
-      if (command === "next" && current) {
-        const nextTrack = getNextTrack(current, queue);
-        if (nextTrack) {
-          playPreloadedEpisodeForTrack(nextTrack.id);
-        }
-      }
-
-      if (command === "play" && trackId) {
-        playPreloadedEpisodeForTrack(trackId);
-      }
-
-      control.mutate({ command, trackId });
+      void runPreparedCommand(command, trackId).catch((error) => {
+        setRadioStatus(
+          error instanceof Error ? error.message : "播放准备失败。",
+        );
+      });
     },
     [
       control,
-      current,
-      playEpisodeOverPrelude,
-      playPreloadedEpisodeForTrack,
-      queue,
-      radioEpisode,
-      unlockAudio,
+      runPreparedCommand,
     ],
   );
 
   const loadPlaylist = useCallback(
     (playlistId: MusicPlaylistId, options?: { forceRefresh?: boolean }) => {
-      unlockAudio();
+      void unlockAudio();
       playlistLoad.mutate({ playlistId, options });
     },
     [playlistLoad, unlockAudio],
@@ -440,12 +546,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
 
     if (lastPreparedTrackIdRef.current === current.id) {
-      startSong();
       return;
     }
 
-    void prepareTrackIntro(current, queue);
-  }, [current, isPlaying, prepareTrackIntro, queue, startSong]);
+    void preparePlayback(current, queue)
+      .then(startPreparedPlayback)
+      .catch((error) => {
+        setRadioStatus(
+          error instanceof Error ? error.message : "电台播报生成失败。",
+        );
+      });
+  }, [current, isPlaying, preparePlayback, queue, startPreparedPlayback]);
 
   useEffect(() => {
     if (!current || isPlaying || radioEpisode?.trackId === current.id) {
@@ -493,7 +604,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [isPlaying]);
 
   useEffect(() => {
-    return () => clearDuckingTimer(duckingTimerRef);
+    return () => {
+      clearDuckingTimer(duckingTimerRef);
+      stopCaptionFrame(captionFrameRef);
+    };
   }, []);
 
   const value = useMemo<PlayerContextValue>(
@@ -503,7 +617,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       queue,
       isLoading,
       isPlaying,
-      isPending: control.isPending,
+      isPending: control.isPending || isPreparingPlayback,
       isLoadingPlaylist: playlistLoad.isPending,
       radioEpisode,
       preloadedNextEpisode,
@@ -546,6 +660,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       isLoading,
       isPlaying,
       control.isPending,
+      isPreparingPlayback,
       playlistLoad.isPending,
       radioEpisode,
       preloadedNextEpisode,
@@ -583,6 +698,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         src={radioEpisode?.audioUrl || undefined}
         className="hidden"
         onEnded={() => {
+          stopCaptionFrame(captionFrameRef);
           const episode = activeRadioEpisodeRef.current;
           restoreMusicVolume({
             episode,
@@ -594,6 +710,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           setActiveStage("music");
         }}
         onPause={() => {
+          stopCaptionFrame(captionFrameRef);
           const episode = activeRadioEpisodeRef.current;
           restoreMusicVolume({
             episode,
@@ -605,6 +722,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         onPlay={() => {
           setActiveStage("radio");
           setNeedsUserGesture(false);
+          startCaptionFrame(
+            radioAudioRef,
+            activeRadioEpisodeRef,
+            setCaptionMs,
+            captionFrameRef,
+          );
           const episode = activeRadioEpisodeRef.current ?? radioEpisode;
           applyDuckingPlan({
             episode,
@@ -615,7 +738,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           setRadioStatus("正在播放电台文案。");
         }}
         onTimeUpdate={(event) => {
-          setCaptionMs(event.currentTarget.currentTime * 1_000);
+          setCaptionMs(
+            getSyncedCaptionMs(event.currentTarget, activeRadioEpisodeRef.current),
+          );
         }}
       />
       <audio
@@ -677,6 +802,85 @@ function getNextTrack(current: Track, queue: Track[]) {
   return queue[(index + 1 + queue.length) % queue.length];
 }
 
+function getPreviousTrack(current: Track, queue: Track[]) {
+  if (queue.length === 0) {
+    return undefined;
+  }
+
+  const index = queue.findIndex((track) => track.id === current.id);
+  return queue[(index - 1 + queue.length) % queue.length];
+}
+
+function resolveCommandTrack(
+  command: Exclude<PlayerCommand, "pause">,
+  trackId: string | undefined,
+  current: Track | undefined,
+  queue: Track[],
+) {
+  if (command === "play" && trackId) {
+    return queue.find((track) => track.id === trackId) ?? current;
+  }
+
+  if (command === "next" && current) {
+    return getNextTrack(current, queue);
+  }
+
+  if (command === "previous" && current) {
+    return getPreviousTrack(current, queue);
+  }
+
+  return current;
+}
+
+function isPlaybackState(
+  value: PlaybackState | { paused: true },
+): value is PlaybackState {
+  return "current" in value && "queue" in value;
+}
+
+function startCaptionFrame(
+  audioRef: MutableRefObject<HTMLAudioElement | null>,
+  episodeRef: MutableRefObject<RadioRenderResponse | undefined>,
+  setCaptionMs: (value: number) => void,
+  frameRef: MutableRefObject<number | undefined>,
+) {
+  stopCaptionFrame(frameRef);
+
+  const tick = () => {
+    const audio = audioRef.current;
+    if (!audio || audio.paused || audio.ended) {
+      frameRef.current = undefined;
+      return;
+    }
+
+    setCaptionMs(getSyncedCaptionMs(audio, episodeRef.current));
+    frameRef.current = window.requestAnimationFrame(tick);
+  };
+
+  frameRef.current = window.requestAnimationFrame(tick);
+}
+
+function getSyncedCaptionMs(
+  audio: HTMLAudioElement,
+  episode: RadioRenderResponse | undefined,
+) {
+  const rawMs = audio.currentTime * 1_000;
+  const audioDurationMs = Number.isFinite(audio.duration) ? audio.duration * 1_000 : 0;
+
+  if (!episode?.durationMs || !audioDurationMs) {
+    return rawMs;
+  }
+
+  return rawMs * (episode.durationMs / audioDurationMs);
+}
+
+function stopCaptionFrame(frameRef: MutableRefObject<number | undefined>) {
+  if (frameRef.current !== undefined) {
+    window.cancelAnimationFrame(frameRef.current);
+    frameRef.current = undefined;
+  }
+}
+
 function buildFallbackScript(track?: Track) {
   if (!track) {
     return "这里是 SkyMu。等待一首歌进入房间。";
@@ -687,15 +891,21 @@ function buildFallbackScript(track?: Track) {
 }
 
 function formatRadioCacheStatus(episode: RadioRenderResponse) {
+  const ttsStatus = episode.ttsCacheKey
+    ? episode.ttsCacheHit
+      ? "声音来自本地缓存。"
+      : "声音已生成并写入本地缓存。"
+    : "声音缓存状态未知。";
+
   if (episode.scriptCacheHit) {
-    return "当前文案来自本地缓存。";
+    return `当前文案来自本地缓存，${ttsStatus}`;
   }
 
   if (episode.scriptSource === "brain") {
-    return "当前文案来自 LLM 生成，已写入本地缓存。";
+    return `当前文案来自 LLM 生成，已写入本地缓存，${ttsStatus}`;
   }
 
-  return "当前文案为系统 fallback，未写入缓存。";
+  return `当前文案为系统 fallback，未写入缓存，${ttsStatus}`;
 }
 
 function findCurrentSubtitle(subtitles: TtsSegment[], currentMs: number) {

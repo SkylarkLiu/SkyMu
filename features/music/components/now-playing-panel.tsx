@@ -1,5 +1,6 @@
 "use client";
 
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
 import {
   useEffect,
@@ -12,6 +13,11 @@ import {
 } from "react";
 import { SoftButton } from "@/components/ui/soft-button";
 import type { RecommendationDebug, Track } from "@/features/music/provider";
+import {
+  addSeedPlaylistTrackRequest,
+  analyzeSeedPlaylistTrackRequest,
+  fetchSeedPlaylist,
+} from "@/features/music/seed-playlist-client";
 import { usePlayer } from "@/features/player/player-context";
 import { MusicWaveWidget } from "./music-wave-widget";
 
@@ -19,9 +25,9 @@ const defaultCover = "/covers/default-cover.svg";
 
 export function NowPlayingPanel() {
   return (
-    <div data-testid="now-playing-panel" className="grid gap-8">
+    <div data-testid="now-playing-panel" className="grid gap-5">
       <PlayerFocus />
-      <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
+      <div className="grid gap-5 lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)]">
         <TrackQueue />
         <RadioPanel />
       </div>
@@ -38,9 +44,9 @@ function PlayerFocus() {
   const coverUrl = current?.albumArtUrl ?? defaultCover;
 
   return (
-    <section className="grid gap-6 rounded-xl border border-white/45 bg-white/30 p-4 shadow-soft backdrop-blur-[var(--blur-panel)] sm:p-5 md:gap-8 md:p-7 xl:grid-cols-[minmax(260px,360px)_minmax(0,1fr)]">
+    <section className="grid gap-5 rounded-xl border border-white/45 bg-white/30 p-4 shadow-soft backdrop-blur-[var(--blur-panel)] sm:p-5 md:gap-6 xl:grid-cols-[minmax(260px,340px)_minmax(0,1fr)]">
       <div className="min-w-0">
-        <div className="relative mx-auto aspect-square w-full max-w-[min(68vw,300px)] overflow-hidden rounded-xl border border-white/55 bg-white/30 shadow-soft sm:max-w-[340px] xl:max-w-[360px]">
+        <div className="relative mx-auto aspect-square w-full max-w-[min(62vw,280px)] overflow-hidden rounded-xl border border-white/55 bg-white/30 shadow-soft sm:max-w-[310px] xl:max-w-[340px]">
           <Image
             src={coverUrl}
             alt={`${title} 封面`}
@@ -66,15 +72,15 @@ function PlayerFocus() {
               ? "正在播放"
               : "已暂停"}
         </p>
-        <h2 className="mt-4 max-w-3xl text-3xl font-normal leading-tight text-text-primary sm:text-4xl md:mt-5 md:text-5xl">
+        <h2 className="mt-3 max-w-3xl text-3xl font-normal leading-tight text-text-primary sm:text-4xl md:mt-4 md:text-5xl">
           <span data-testid="current-track-title">{title}</span>
         </h2>
         <p className="mt-2 text-base text-text-secondary sm:text-lg">{artist}</p>
-        <p className="mt-5 max-w-2xl leading-7 text-text-secondary md:mt-7">
+        <p className="mt-4 max-w-2xl leading-7 text-text-secondary md:mt-5">
           {reason}
         </p>
 
-        <div className="mt-7 flex flex-wrap items-center gap-4 md:mt-9 md:flex-nowrap">
+        <div className="mt-6 flex flex-wrap items-center gap-4 md:mt-7 md:flex-nowrap">
           <PlayerIconButton
             ariaLabel="上一首"
             data-testid="player-previous"
@@ -109,6 +115,7 @@ function PlayerFocus() {
             icon="next"
             onClick={() => player.runCommand("next")}
           />
+          <FavoriteSeedTrackButton />
           <CompactVolumeControl />
         </div>
 
@@ -148,6 +155,99 @@ function PlayerIconButton({
     >
       <PlaybackGlyph type={icon} />
     </button>
+  );
+}
+
+function FavoriteSeedTrackButton() {
+  const player = usePlayer();
+  const queryClient = useQueryClient();
+  const current = player.current;
+  const seedPlaylist = useQuery({
+    queryKey: ["seed-playlist"],
+    queryFn: fetchSeedPlaylist,
+  });
+  const isFavorite = useMemo(() => {
+    if (!current || !seedPlaylist.data) {
+      return false;
+    }
+
+    return seedPlaylist.data.tracks.some(
+      (track) =>
+        normalizeTrackIdentity(track.title, track.artist) ===
+        normalizeTrackIdentity(current.title, current.artist),
+    );
+  }, [current, seedPlaylist.data]);
+  const favorite = useMutation({
+    mutationFn: async (track: Track) => {
+      const metadata = await analyzeSeedPlaylistTrackRequest({
+        title: track.title,
+        artist: track.artist,
+        album: inferTrackAlbum(track),
+      });
+
+      return addSeedPlaylistTrackRequest({
+        title: track.title,
+        artist: track.artist,
+        album: inferTrackAlbum(track),
+        notes: metadata.notes,
+        moodTags: metadata.moodTags,
+        sourceTags: metadata.sourceTags,
+        vocalType: metadata.vocalType,
+        energy: metadata.energy,
+      });
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["seed-playlist"] });
+      void queryClient.invalidateQueries({ queryKey: ["music", "current"] });
+    },
+  });
+
+  const disabled = !current || isFavorite || favorite.isPending;
+
+  return (
+    <button
+      aria-label={isFavorite ? "已在种子歌单" : "加入种子歌单"}
+      aria-pressed={isFavorite}
+      className={`grid h-14 w-14 shrink-0 place-items-center rounded-full border transition duration-[var(--dur-base)] ease-soft hover:border-white/70 hover:bg-white/36 disabled:cursor-default disabled:opacity-70 ${
+        isFavorite
+          ? "border-text-primary/20 bg-text-primary/12 text-text-primary shadow-soft"
+          : "border-line-soft/45 bg-white/12 text-text-muted/65"
+      }`}
+      data-testid="seed-favorite-button"
+      disabled={disabled}
+      title={
+        isFavorite
+          ? "已在种子歌单"
+          : favorite.isPending
+            ? "正在分析并加入种子歌单"
+            : "加入种子歌单"
+      }
+      type="button"
+      onClick={() => {
+        if (current) {
+          favorite.mutate(current);
+        }
+      }}
+    >
+      <HeartGlyph filled={isFavorite} />
+    </button>
+  );
+}
+
+function HeartGlyph({ filled }: { filled: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      className="h-6 w-6"
+      fill={filled ? "currentColor" : "none"}
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="1.8"
+      viewBox="0 0 24 24"
+    >
+      <path d="M20.8 4.6c-1.8-1.7-4.7-1.5-6.4.5L12 7.8 9.6 5.1C7.9 3.1 5 2.9 3.2 4.6 1.1 6.5 1 9.8 3 11.9l9 8.5 9-8.5c2-2.1 1.9-5.4-.2-7.3Z" />
+    </svg>
   );
 }
 
@@ -222,7 +322,7 @@ function TrackQueue() {
       >
         {player.isLoadingPlaylist ? "正在刷新歌单" : "刷新推荐歌单"}
       </button>
-      <div className="mt-5 grid max-h-[34rem] gap-2 overflow-y-auto pr-1">
+      <div className="mt-4 grid max-h-[28rem] gap-2 overflow-y-auto pr-1">
         {player.queue.map((track, index) => (
           <QueueButton
             key={track.id}
@@ -422,7 +522,7 @@ function RadioPanel() {
   return (
     <section data-testid="radio-panel" className="min-w-0">
       <div className="grid gap-5">
-        <div className="rounded-xl border border-line-soft/40 bg-white/24 p-5">
+        <div className="rounded-xl border border-line-soft/40 bg-white/24 p-4">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <p className="text-sm text-text-muted">电台文案</p>
             <div className="flex flex-wrap items-center justify-end gap-3">
@@ -458,7 +558,7 @@ function RadioPanel() {
           </div>
           <p
             data-testid="radio-script"
-            className="mt-5 max-w-2xl leading-7 text-text-secondary"
+            className="mt-4 max-w-3xl leading-7 text-text-secondary"
           >
             {player.radioScript}
           </p>
@@ -482,7 +582,7 @@ function RadioPanel() {
           ) : null}
           <div
             data-testid="radio-script-cache-debug"
-            className="mt-5 rounded-lg border border-white/30 bg-white/14 px-4 py-3"
+            className="mt-4 rounded-lg border border-white/30 bg-white/14 px-4 py-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -504,7 +604,7 @@ function RadioPanel() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-line-soft/40 bg-white/20 p-5">
+        <div className="rounded-xl border border-line-soft/40 bg-white/20 p-4">
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-2">
               <button
@@ -537,7 +637,7 @@ function RadioPanel() {
                 : ""}
             </p>
           </div>
-          <div className="mt-5 min-h-[7rem] rounded-lg border border-white/35 bg-white/22 px-5 py-5 transition duration-[var(--dur-slow)] ease-soft">
+          <div className="mt-4 min-h-[6.25rem] rounded-lg border border-white/35 bg-white/22 px-5 py-4 transition duration-[var(--dur-slow)] ease-soft">
             {captionItems.length > 0 ? (
               <SyncedCaptionList
                 activeIndex={activeCaptionIndex}
@@ -615,11 +715,11 @@ function SyncedCaptionList({
   return (
     <div
       ref={containerRef}
-      className="relative max-h-56 overflow-y-auto pr-1"
+      className="relative max-h-48 overflow-y-auto pr-1"
       onScroll={handleUserScroll}
     >
       <div className="pointer-events-none sticky top-1/2 h-px -translate-y-1/2 border-t border-white/35" />
-      <div className="grid gap-3 py-20">
+      <div className="grid gap-2 py-16">
         {items.map((item, index) => {
           const active = index === activeIndex;
 
@@ -658,7 +758,7 @@ function scrollActiveCaptionIntoContainer({
   programmaticScrollRef.current = true;
   container.scrollTo({
     top: Math.max(0, targetTop),
-    behavior: "smooth",
+    behavior: "auto",
   });
 
   window.setTimeout(() => {
@@ -696,7 +796,7 @@ function ProgressControl() {
   const progress = Math.min(100, Math.max(0, (player.progressMs / durationMs) * 100));
 
   return (
-    <div className="mt-7 flex h-[76px] flex-col justify-center rounded-xl border border-line-soft/35 bg-white/22 p-4 md:mt-9">
+    <div className="mt-6 flex h-[68px] flex-col justify-center rounded-xl border border-line-soft/35 bg-white/22 p-4 md:mt-7">
       <div className="flex items-center justify-between gap-4 text-xs text-text-muted">
         <span>{formatTime(player.progressMs)}</span>
         <span>{formatTime(player.durationMs)}</span>
@@ -757,4 +857,20 @@ function formatTime(ms: number) {
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+function normalizeTrackIdentity(title: string, artist: string) {
+  return `${title}::${artist}`.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function inferTrackAlbum(track: Track) {
+  if (
+    track.scene &&
+    !track.scene.includes("playlist") &&
+    !track.scene.includes("recommendation")
+  ) {
+    return track.scene;
+  }
+
+  return "";
 }

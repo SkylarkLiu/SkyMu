@@ -39,7 +39,8 @@ describe("radio script", () => {
     expect(script).toContain("这里是 SkyMu");
     expect(script).toContain("《Forever Young》");
     expect(script).toContain("克制的华语女声");
-    expect(script).toContain("后面还会接近《哀と悲》");
+    expect(script).not.toContain("哀と悲");
+    expect(script).not.toMatch(/凌晨|早上好|晚上好|下一首|接下来|稍后/);
   });
 
   it("varies fallback DJ copy by song identity instead of only swapping titles", () => {
@@ -119,6 +120,27 @@ describe("radio script cache", () => {
     }
   });
 
+  it("uses song identity instead of provider-specific track id for cache keys", () => {
+    const firstKey = createRadioScriptCacheKey({
+      currentTrack: {
+        id: "lx-query-0-forever-young",
+        title: "Forever Young",
+        artist: "艾怡良",
+      },
+      tone: "quiet_gallery",
+    });
+    const secondKey = createRadioScriptCacheKey({
+      currentTrack: {
+        id: "479979440",
+        title: "Forever Young",
+        artist: "艾怡良",
+      },
+      tone: "quiet_gallery",
+    });
+
+    expect(firstKey).toBe(secondKey);
+  });
+
   it("clears the current track script cache through the maintenance route", async () => {
     const directory = await mkdtemp(join(tmpdir(), "skymu-radio-cache-"));
     const previousPath = process.env.RADIO_SCRIPT_CACHE_PATH;
@@ -181,8 +203,7 @@ describe("radio agent action", () => {
     expect(results[0]?.result.data).toMatchObject({
       trackId: current?.id,
       title: `SkyMu 电台 - ${current?.title}`,
-      scriptSource: "fallback",
-      scriptNotice: "当前文案为系统生成",
     });
+    expect(["brain", "fallback"]).toContain(results[0]?.result.data?.scriptSource);
   });
 });

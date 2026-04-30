@@ -45,7 +45,7 @@ export class MimoTtsProvider implements TtsProvider {
     this.baseUrl =
       options.baseUrl ??
       process.env.MIMO_TTS_BASE_URL ??
-      "https://api.xiaomimimo.com/v1";
+      "https://token-plan-cn.xiaomimimo.com/v1";
     this.model =
       options.model ??
       process.env.MIMO_TTS_MODEL ??
@@ -74,8 +74,9 @@ export class MimoTtsProvider implements TtsProvider {
 
     try {
       await mkdir(outputDir, { recursive: true });
+      const cacheHit = existsSync(audioPath);
 
-      if (!existsSync(audioPath)) {
+      if (!cacheHit) {
         if (!this.apiKey) {
           return {
             ok: false,
@@ -98,6 +99,7 @@ export class MimoTtsProvider implements TtsProvider {
           audioUrl: toPublicAudioUrl(this.outputDir, cacheKey, this.audioFormat),
           durationMs: subtitles.at(-1)?.endMs ?? estimateDurationMs(input.text),
           cacheKey,
+          cacheHit,
           subtitles,
         },
       };
@@ -166,11 +168,11 @@ function resolveVoicePrompt(voice: string | undefined) {
   }
 
   const preset = getVoicePreset(process.env.MIMO_TTS_DEFAULT_VOICE_PRESET);
-  if (preset.id === "luoli") {
-    return process.env.MIMO_TTS_LUOLI_PROMPT ?? preset.prompt;
+  if (preset.id === "yujie") {
+    return process.env.MIMO_TTS_YUJIE_PROMPT ?? preset.prompt;
   }
 
-  return process.env.MIMO_TTS_YUJIE_PROMPT ?? preset.prompt;
+  return process.env.MIMO_TTS_LUOLI_PROMPT ?? preset.prompt;
 }
 
 function buildSubtitles(text: string): TtsSegment[] {

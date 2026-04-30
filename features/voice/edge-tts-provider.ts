@@ -52,8 +52,9 @@ export class EdgeTtsProvider implements TtsProvider {
 
     try {
       await mkdir(outputDir, { recursive: true });
+      const cacheHit = existsSync(audioPath) && existsSync(srtPath);
 
-      if (!existsSync(audioPath) || !existsSync(srtPath)) {
+      if (!cacheHit) {
         await this.execFileRunner(
           "edge-tts",
           [
@@ -86,6 +87,7 @@ export class EdgeTtsProvider implements TtsProvider {
           audioUrl: toPublicAudioUrl(this.outputDir, cacheKey, "mp3"),
           durationMs: subtitles.at(-1)?.endMs ?? estimateDurationMs(input.text),
           cacheKey,
+          cacheHit,
           subtitles,
           srtUrl: toPublicAudioUrl(this.outputDir, cacheKey, "srt"),
         },

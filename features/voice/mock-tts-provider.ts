@@ -18,6 +18,7 @@ export class MockTtsProvider implements TtsProvider {
         audioUrl: "",
         durationMs: estimateDurationMs(input.text),
         cacheKey,
+        cacheHit: false,
         subtitles: buildMockSubtitles(input.text),
       },
     };

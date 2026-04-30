@@ -104,7 +104,7 @@ export function MusicWaveWidget({
   return (
     <div
       aria-hidden="true"
-      className={`mx-auto mt-6 flex h-[76px] w-full max-w-[min(68vw,300px)] flex-col items-center justify-center rounded-xl border border-white/45 bg-white/24 px-8 py-3 shadow-soft backdrop-blur-[var(--blur-panel)] transition duration-[var(--dur-slow)] ease-soft sm:max-w-[340px] xl:max-w-[360px] ${
+      className={`mx-auto mt-5 flex h-[68px] w-full max-w-[min(62vw,280px)] flex-col items-center justify-center rounded-xl border border-white/45 bg-white/24 px-8 py-3 shadow-soft backdrop-blur-[var(--blur-panel)] transition duration-[var(--dur-slow)] ease-soft sm:max-w-[310px] xl:max-w-[340px] ${
         isPlaying ? "opacity-90" : "opacity-55"
       }`}
       data-testid="music-wave-widget"

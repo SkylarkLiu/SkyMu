@@ -57,10 +57,10 @@ be deleted between runs.
 - `SKYMU_MOCK_STREAM_URL`: optional deterministic stream URL for local/E2E playback path checks.
 - `VOICE_PROVIDER`: defaults to `mimo`; set to `mock` for offline tests or `edge` for the legacy Edge TTS provider.
 - `MIMO_API_KEY`: enables Xiaomi MiMo Speech Synthesis v2.5.
-- `MIMO_TTS_BASE_URL`: defaults to `https://api.xiaomimimo.com/v1`.
+- `MIMO_TTS_BASE_URL`: defaults to `https://token-plan-cn.xiaomimimo.com/v1`.
 - `MIMO_TTS_MODEL`: defaults to `mimo-v2.5-tts-voicedesign`.
 - `MIMO_TTS_OUTPUT_DIR`: defaults to `public/audio/tts`.
-- `MIMO_TTS_DEFAULT_VOICE_PRESET`: defaults to `yujie`; `luoli` is also available.
+- `MIMO_TTS_DEFAULT_VOICE_PRESET`: defaults to `luoli`; `yujie` is also available.
 - `TTS_CACHE_MAX_AGE_MS`: defaults to 14 days.
 - `TTS_CACHE_CLEANUP_INTERVAL_MS`: defaults to 24 hours for the Node runtime maintenance loop.
 - `EDGE_TTS_OUTPUT_DIR`: legacy Edge TTS output directory.

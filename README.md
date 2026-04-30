@@ -36,10 +36,10 @@ Configure `.env.local`:
 ```bash
 VOICE_PROVIDER=mimo
 MIMO_API_KEY=your_mimo_api_key
-MIMO_TTS_BASE_URL=https://api.xiaomimimo.com/v1
+MIMO_TTS_BASE_URL=https://token-plan-cn.xiaomimimo.com/v1
 MIMO_TTS_MODEL=mimo-v2.5-tts-voicedesign
 MIMO_TTS_OUTPUT_DIR=public/audio/tts
-MIMO_TTS_DEFAULT_VOICE_PRESET=yujie
+MIMO_TTS_DEFAULT_VOICE_PRESET=luoli
 MIMO_TTS_YUJIE_PROMPT=成熟、克制、温柔但有距离感的中文女性电台音色。声音低饱和，语速偏慢，吐字清晰，像深夜节目主持人，不夸张、不甜腻。
 MIMO_TTS_LUOLI_PROMPT=年轻、清亮、轻柔的中文少女音色。语气自然亲近，音量不高，带一点明亮感，但不要撒娇、不要过度动漫化，适合安静电台播报。
 TTS_CACHE_MAX_AGE_MS=1209600000
@@ -68,6 +68,7 @@ DeepSeek v4-compatible provider. Set `SKYMU_BRAIN_PROVIDER=glm` only when you ex
 - Music actions run through the mock music provider.
 - `data/seed-playlist.json` stores the user-provided initial playlist. Agent context injects this as `seedPlaylist`, so the brain provider can recommend from the user's real taste anchors instead of generic moods.
 - `data/recommended-playlist.json` is generated on demand from `data/seed-playlist.json` through the selected brain provider. Now Playing can switch between the seed playlist and this generated recommendation playlist, and the `刷新推荐歌单` maintenance button calls `loadPlaylist("recommended", { forceRefresh: true })` to rebuild it after seed playlist edits. Set `RECOMMENDED_PLAYLIST_PATH` to move the cache.
+- The Now Playing focus card includes a heart-shaped seed favorite control. An outlined heart means the current track is not in `seed-playlist`; clicking it asks the brain provider to analyze mood/source/vocal/energy metadata, then saves the track into `data/seed-playlist.json`. A filled heart means the track already exists in the seed playlist.
 - `data/seed-playlist-analysis.json` caches the seed playlist taste analysis. When the playlist hash changes, the server tries to refresh it through the selected brain provider with the prompt `根据以下歌曲内容{歌单文件}，分析用户的听歌品味与喜好`; `{歌单文件}` is filled with the actual `data/seed-playlist.json` content before the request is sent. If the selected brain provider is unavailable, SkyMu writes a deterministic fallback analysis.
 - After editing `data/seed-playlist.json`, run `pnpm analyze:playlist` to explicitly refresh the cached analysis. Add `-- --force` to regenerate even when the hash is unchanged.
 - Agent recommendation context includes `seedPlaylistAnalysis` and a recommendation prompt that forbids same-title/different-artist recommendations, limits repeated artists, and asks the brain provider to search hot songs matching the analyzed taste direction.

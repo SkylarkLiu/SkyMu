@@ -124,6 +124,16 @@
       ],
       "vocalType": "男声",
       "energy": 4
+    },
+    {
+      "title": "小尖尖",
+      "artist": "薛之谦 / 韩红",
+      "album": "天外来物",
+      "notes": "通过网易云音乐搜索添加",
+      "moodTags": [],
+      "sourceTags": [],
+      "vocalType": "器乐",
+      "energy": 2
     }
   ]
 }

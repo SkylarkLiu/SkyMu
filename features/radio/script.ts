@@ -13,6 +13,7 @@ export async function buildRadioScriptWithBrain(input: RadioRenderRequest) {
   const raw = await provider
     .completeRadioScript({
       ...normalizedInput,
+      queue: undefined,
       context,
     })
     .catch(() => null);
@@ -32,24 +33,19 @@ export async function buildRadioScriptWithBrain(input: RadioRenderRequest) {
 }
 
 export function buildRadioScript(input: RadioRenderRequest) {
-  const { currentTrack, queue, tone } = input;
-  const greeting = tone === "morning_radio" ? "早上好" : "晚上好";
+  const { currentTrack, tone } = input;
   const angle = describeTrackAngle(currentTrack);
   const reason = normalizeSentence(currentTrack.reason ?? angle);
-  const nextTrack = queue?.find((track) => track.id !== currentTrack.id);
-  const nextLine = nextTrack
-    ? `等这段前奏过去一点，后面还会接近《${nextTrack.title}》那一侧的光。`
-    : "接下来，声音会保持轻一点。";
 
   if (tone === "quiet_gallery") {
-    return `${greeting}，这里是 SkyMu。先让《${currentTrack.title}》的前奏铺开一点，来自 ${currentTrack.artist}。${reason}${nextLine}`;
+    return `这里是 SkyMu。先让《${currentTrack.title}》的前奏铺开一点，来自 ${currentTrack.artist}。${reason}声音会保持轻一点，只陪着这一首歌慢慢展开。`;
   }
 
   if (tone === "morning_radio") {
-    return `${greeting}，这里是 SkyMu。《${currentTrack.title}》已经在房间里慢慢打开，${currentTrack.artist}。${reason}先不急着把一天推快，让音乐把边缘照亮一点。${nextLine}`;
+    return `这里是 SkyMu。《${currentTrack.title}》已经在房间里慢慢打开，${currentTrack.artist}。${reason}先不急着把情绪推快，让音乐把边缘照亮一点。`;
   }
 
-  return `${greeting}，这里是 SkyMu 深夜电台。《${currentTrack.title}》的开头先留给夜色，${currentTrack.artist}。${reason}如果你还在写字或整理思绪，就让它站在房间的边缘。${nextLine}`;
+  return `这里是 SkyMu。《${currentTrack.title}》的开头先留出一点空间，${currentTrack.artist}。${reason}如果你还在写字或整理思绪，就让它站在房间的边缘。`;
 }
 
 function normalizeSentence(value: string) {

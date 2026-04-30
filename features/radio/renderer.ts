@@ -37,7 +37,9 @@ export async function renderRadioEpisode(
     style: input.tone === "late_night_dj" ? "late_night" : "calm",
   });
   const ttsResult =
-    primaryResult.ok || process.env.VOICE_PROVIDER === "mock"
+    primaryResult.ok ||
+    process.env.VOICE_PROVIDER === "mock" ||
+    process.env.VOICE_PROVIDER === "mimo"
       ? primaryResult
       : await createFallbackTtsProvider().speak({
           text: script,
@@ -67,6 +69,8 @@ export async function renderRadioEpisode(
         renderedScript.scriptSource === "fallback" ? "当前文案为系统生成" : undefined,
       scriptCacheHit: renderedScript.cacheHit,
       audioUrl: ttsResult.data.audioUrl,
+      ttsCacheKey: ttsResult.data.cacheKey,
+      ttsCacheHit: ttsResult.data.cacheHit,
       durationMs: ttsResult.data.durationMs,
       subtitles: ttsResult.data.subtitles ?? [],
       ducking: createDuckingPlan({

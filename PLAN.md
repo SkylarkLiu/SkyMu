@@ -101,6 +101,12 @@ SkyMu
 
 > 2026-04-30 进度：LX Music 本地链路增加 smoke 诊断。新增 `pnpm smoke:lx`，会检查 LX Music 本地 Open API 的 `/status`、`/lyric`、`/volume`，并尝试通过 `lxmusic://music/searchPlay` 调起桌面端搜索播放，方便区分 SkyMu 配置问题和 LX Music 本地服务问题。
 
+> 2026-04-30 进度：播放启动时序收紧。Now Playing 的播放、下一首、上一首和队列点歌改为先准备电台文案与 TTS 音频，音频可加载后再同步启动歌曲与播报；若浏览器仍拒绝电台音频，会暂停本地歌曲并提示重新点击。Radio render 结果增加 TTS cache key / cache hit 状态，文案缓存与声音缓存可在调试区一起观察；默认 MiMo 音色切换为“萝莉音色”。
+
+> 2026-04-30 进度：Now Playing 交互与首屏适配继续收紧。上一首/下一首/队列点歌共用播放准备锁，避免 TTS 尚未完成时重复触发导致状态错位；电台字幕改用 `requestAnimationFrame` 读取 audio currentTime，并按真实音频 duration 校正 MiMo 估算字幕轴。Now 页面外层宽度增大、留白和主卡高度下调，封面、频谱、进度条与字幕区域更贴合当前屏幕。
+
+> 2026-04-30 进度：Now Playing 增加种子歌单收藏入口。主播放控件行新增爱心按钮，透明空心表示当前歌曲不在 `seed-playlist`，点击后复用歌曲元数据分析接口自动补 mood/source/vocal/energy 并写入种子歌单；深色实心表示已收藏。写入后刷新 seed-playlist 与当前播放状态，保持偏好页和播放页同步。
+
 ---
 
 ## Phase 0：项目初始化与约束固化

@@ -22,5 +22,5 @@ export const voicePresets: VoicePreset[] = [
 ];
 
 export function getVoicePreset(id: string | undefined) {
-  return voicePresets.find((preset) => preset.id === id) ?? voicePresets[0];
+  return voicePresets.find((preset) => preset.id === id) ?? voicePresets[1];
 }

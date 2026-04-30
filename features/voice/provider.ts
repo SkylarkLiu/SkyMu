@@ -10,6 +10,7 @@ export type TtsResult = {
   audioUrl: string;
   durationMs: number;
   cacheKey: string;
+  cacheHit?: boolean;
   subtitles?: TtsSegment[];
   srtUrl?: string;
 };
