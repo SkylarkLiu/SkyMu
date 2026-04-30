@@ -5,7 +5,6 @@ import {
   seedPlaylistTrackSchema,
   updateSeedPlaylistTrack,
 } from "@/features/music/seed-playlist";
-import { syncSeedPlaylistPlayback } from "@/features/music/playlist-sync";
 
 const paramsSchema = z.object({
   index: z.coerce.number().int().nonnegative(),
@@ -44,8 +43,6 @@ export async function DELETE(
       { status: 404 },
     );
   }
-
-  await syncSeedPlaylistPlayback();
 
   return NextResponse.json({
     ok: true,
@@ -91,8 +88,6 @@ export async function PATCH(
       { status: 404 },
     );
   }
-
-  await syncSeedPlaylistPlayback();
 
   return NextResponse.json({
     ok: true,

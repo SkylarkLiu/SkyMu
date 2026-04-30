@@ -18,7 +18,10 @@ import {
   playlistAnalysisPrompt,
   summarizeSeedPlaylistAnalysis,
 } from "@/features/music/playlist-analysis";
-import { loadOrCreateRecommendedPlaylist } from "@/features/music/recommended-playlist";
+import {
+  loadOrCreateRecommendedPlaylist,
+  saveRecommendedPlaylist,
+} from "@/features/music/recommended-playlist";
 import { analyzeSeedTrackMetadata } from "@/features/music/track-metadata";
 import { mockMusicProvider } from "@/features/music/provider";
 import { buildAgentContext } from "@/features/agent/context";
@@ -361,6 +364,203 @@ describe("seed playlist", () => {
 
       await rm(directory, { recursive: true, force: true });
       await mockMusicProvider.loadPlaylist("seed");
+    }
+  });
+
+  it("uses cached recommended playlist until force refresh is requested", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "skymu-recommended-cache-"));
+    const previousSeedPath = process.env.SEED_PLAYLIST_PATH;
+    const previousRecommendedPath = process.env.RECOMMENDED_PLAYLIST_PATH;
+    const previousKey = process.env.GLM_API_KEY;
+    const previousProvider = process.env.SKYMU_BRAIN_PROVIDER;
+    process.env.SEED_PLAYLIST_PATH = join(directory, "seed-playlist.json");
+    process.env.RECOMMENDED_PLAYLIST_PATH = join(
+      directory,
+      "recommended-playlist.json",
+    );
+    delete process.env.GLM_API_KEY;
+    process.env.SKYMU_BRAIN_PROVIDER = "glm";
+
+    try {
+      await saveSeedPlaylist({
+        name: "缓存测试种子歌单",
+        source: "test-seed-playlist",
+        tracks: [
+          {
+            title: "种子 A",
+            artist: "测试歌手 A",
+            album: "测试专辑",
+            notes: "种子备注",
+            moodTags: ["安静"],
+            sourceTags: ["测试"],
+            vocalType: "女声",
+            energy: 2,
+          },
+        ],
+      });
+      await saveRecommendedPlaylist({
+        name: "本地缓存推荐",
+        source: "fallback-recommended-playlist",
+        generatedAt: new Date().toISOString(),
+        seedPlaylistHash: "oldhash00",
+        tracks: [
+          {
+            title: "本地缓存歌",
+            artist: "缓存歌手",
+            album: "缓存专辑",
+            notes: "本地缓存应优先使用",
+            moodTags: ["安静"],
+            sourceTags: ["测试"],
+            vocalType: "女声",
+            energy: 2,
+          },
+        ],
+      });
+      await saveSeedPlaylist({
+        name: "缓存测试种子歌单",
+        source: "test-seed-playlist",
+        tracks: [
+          {
+            title: "种子 B",
+            artist: "测试歌手 B",
+            album: "测试专辑",
+            notes: "修改后不应自动刷新推荐",
+            moodTags: ["夜晚"],
+            sourceTags: ["测试"],
+            vocalType: "男声",
+            energy: 3,
+          },
+        ],
+      });
+
+      const cached = await loadOrCreateRecommendedPlaylist();
+
+      expect(cached.name).toBe("本地缓存推荐");
+      expect(cached.tracks.map((track) => track.title)).toEqual(["本地缓存歌"]);
+    } finally {
+      if (previousSeedPath === undefined) {
+        delete process.env.SEED_PLAYLIST_PATH;
+      } else {
+        process.env.SEED_PLAYLIST_PATH = previousSeedPath;
+      }
+
+      if (previousRecommendedPath === undefined) {
+        delete process.env.RECOMMENDED_PLAYLIST_PATH;
+      } else {
+        process.env.RECOMMENDED_PLAYLIST_PATH = previousRecommendedPath;
+      }
+
+      if (previousKey === undefined) {
+        delete process.env.GLM_API_KEY;
+      } else {
+        process.env.GLM_API_KEY = previousKey;
+      }
+
+      if (previousProvider === undefined) {
+        delete process.env.SKYMU_BRAIN_PROVIDER;
+      } else {
+        process.env.SKYMU_BRAIN_PROVIDER = previousProvider;
+      }
+
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("force refresh avoids seed tracks and the previous recommended playlist", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "skymu-recommended-refresh-"));
+    const previousSeedPath = process.env.SEED_PLAYLIST_PATH;
+    const previousRecommendedPath = process.env.RECOMMENDED_PLAYLIST_PATH;
+    const previousKey = process.env.GLM_API_KEY;
+    const previousProvider = process.env.SKYMU_BRAIN_PROVIDER;
+    process.env.SEED_PLAYLIST_PATH = join(directory, "seed-playlist.json");
+    process.env.RECOMMENDED_PLAYLIST_PATH = join(
+      directory,
+      "recommended-playlist.json",
+    );
+    delete process.env.GLM_API_KEY;
+    process.env.SKYMU_BRAIN_PROVIDER = "glm";
+
+    try {
+      await saveSeedPlaylist({
+        name: "刷新测试种子歌单",
+        source: "test-seed-playlist",
+        tracks: [
+          {
+            title: "暗涌",
+            artist: "王菲",
+            album: "玩具",
+            notes: "种子里已有的歌需要排除",
+            moodTags: ["克制"],
+            sourceTags: ["华语流行"],
+            vocalType: "女声",
+            energy: 2,
+          },
+        ],
+      });
+      await saveRecommendedPlaylist({
+        name: "上一期推荐",
+        source: "fallback-recommended-playlist",
+        generatedAt: new Date().toISOString(),
+        seedPlaylistHash: "oldhash00",
+        tracks: [
+          {
+            title: "山海",
+            artist: "草东没有派对",
+            album: "丑奴儿",
+            notes: "上一期推荐需要排除",
+            moodTags: ["宣泄"],
+            sourceTags: ["华语摇滚"],
+            vocalType: "男声",
+            energy: 4,
+          },
+          {
+            title: "小半",
+            artist: "陈粒",
+            album: "小梦大半",
+            notes: "上一期推荐需要排除",
+            moodTags: ["温柔"],
+            sourceTags: ["华语独立"],
+            vocalType: "女声",
+            energy: 2,
+          },
+        ],
+      });
+
+      const refreshed = await loadOrCreateRecommendedPlaylist({
+        forceRefresh: true,
+      });
+      const titles = refreshed.tracks.map((track) => track.title);
+
+      expect(titles).not.toContain("暗涌");
+      expect(titles).not.toContain("山海");
+      expect(titles).not.toContain("小半");
+      expect(titles.length).toBeGreaterThan(0);
+    } finally {
+      if (previousSeedPath === undefined) {
+        delete process.env.SEED_PLAYLIST_PATH;
+      } else {
+        process.env.SEED_PLAYLIST_PATH = previousSeedPath;
+      }
+
+      if (previousRecommendedPath === undefined) {
+        delete process.env.RECOMMENDED_PLAYLIST_PATH;
+      } else {
+        process.env.RECOMMENDED_PLAYLIST_PATH = previousRecommendedPath;
+      }
+
+      if (previousKey === undefined) {
+        delete process.env.GLM_API_KEY;
+      } else {
+        process.env.GLM_API_KEY = previousKey;
+      }
+
+      if (previousProvider === undefined) {
+        delete process.env.SKYMU_BRAIN_PROVIDER;
+      } else {
+        process.env.SKYMU_BRAIN_PROVIDER = previousProvider;
+      }
+
+      await rm(directory, { recursive: true, force: true });
     }
   });
 });

@@ -34,9 +34,9 @@ export async function loadOrCreateRecommendedPlaylist(options?: {
 }) {
   const seedPlaylist = await loadSeedPlaylist();
   const seedPlaylistHash = hashPlaylist(seedPlaylist);
+  const cached = await readCachedRecommendedPlaylist();
 
   if (!options?.forceRefresh) {
-    const cached = await readCachedRecommendedPlaylist(seedPlaylistHash);
     if (cached) {
       return cached;
     }
@@ -45,6 +45,7 @@ export async function loadOrCreateRecommendedPlaylist(options?: {
   const playlist = await generateRecommendedPlaylist(
     seedPlaylist,
     seedPlaylistHash,
+    cached,
   );
   await saveRecommendedPlaylist(playlist);
   return playlist;
@@ -67,7 +68,7 @@ export async function buildRecommendedRecommendationQuery(options?: {
     .join(" | ");
 }
 
-async function readCachedRecommendedPlaylist(seedPlaylistHash: string) {
+async function readCachedRecommendedPlaylist() {
   const raw = await readFile(getRecommendedPlaylistPath(), "utf8").catch(
     () => "",
   );
@@ -78,7 +79,7 @@ async function readCachedRecommendedPlaylist(seedPlaylistHash: string) {
 
   const parsed = recommendedPlaylistSchema.safeParse(safeJsonParse(raw));
 
-  if (!parsed.success || parsed.data.seedPlaylistHash !== seedPlaylistHash) {
+  if (!parsed.success) {
     return null;
   }
 
@@ -88,8 +89,16 @@ async function readCachedRecommendedPlaylist(seedPlaylistHash: string) {
 async function generateRecommendedPlaylist(
   seedPlaylist: SeedPlaylist,
   seedPlaylistHash: string,
+  previousPlaylist: RecommendedPlaylist | null,
 ): Promise<RecommendedPlaylist> {
   const provider = getBrainProvider();
+  const excludeTracks = [
+    ...seedPlaylist.tracks,
+    ...(previousPlaylist?.tracks ?? []),
+  ].map((track) => ({
+    title: track.title,
+    artist: track.artist,
+  }));
 
   if (provider.kind === "brain") {
     const analysis = await loadOrCreateSeedPlaylistAnalysis().catch(() => null);
@@ -104,6 +113,7 @@ async function generateRecommendedPlaylist(
               avoid: analysis.avoid,
             }
           : undefined,
+        excludeTracks,
         targetCount: 8,
       })
       .catch(() => null);
@@ -115,17 +125,26 @@ async function generateRecommendedPlaylist(
         source: "brain-recommended-playlist",
         generatedAt: new Date().toISOString(),
         seedPlaylistHash,
-        tracks: normalizeRecommendedTracks(parsed.data.tracks, seedPlaylist),
+        tracks: normalizeRecommendedTracks(
+          parsed.data.tracks,
+          seedPlaylist,
+          previousPlaylist,
+        ),
       };
     }
   }
 
-  return buildFallbackRecommendedPlaylist(seedPlaylist, seedPlaylistHash);
+  return buildFallbackRecommendedPlaylist(
+    seedPlaylist,
+    seedPlaylistHash,
+    previousPlaylist,
+  );
 }
 
 function buildFallbackRecommendedPlaylist(
   seedPlaylist: SeedPlaylist,
   seedPlaylistHash: string,
+  previousPlaylist: RecommendedPlaylist | null,
 ): RecommendedPlaylist {
   return {
     name: "SkyMu 推荐歌单",
@@ -135,6 +154,7 @@ function buildFallbackRecommendedPlaylist(
     tracks: normalizeRecommendedTracks(
       buildFreshRecommendationCandidates(seedPlaylist),
       seedPlaylist,
+      previousPlaylist,
     ),
   };
 }
@@ -142,9 +162,12 @@ function buildFallbackRecommendedPlaylist(
 function normalizeRecommendedTracks(
   tracks: SeedPlaylistTrack[],
   seedPlaylist: SeedPlaylist,
+  previousPlaylist: RecommendedPlaylist | null,
 ) {
-  const seedTitles = new Set(
-    seedPlaylist.tracks.map((track) => normalizeTitleForFreshness(track.title)),
+  const excludedTitles = new Set(
+    [...seedPlaylist.tracks, ...(previousPlaylist?.tracks ?? [])].map((track) =>
+      normalizeTitleForFreshness(track.title),
+    ),
   );
   const seenTitles = new Set<string>();
   const artistCounts = new Map<string, number>();
@@ -157,7 +180,10 @@ function normalizeRecommendedTracks(
     const titleKey = normalizeTitleForFreshness(track.title);
     const artistKey = normalizeArtist(track.artist);
 
-    if (seedTitles.has(titleKey) || isLikelySameSongVariant(titleKey, seedTitles)) {
+    if (
+      excludedTitles.has(titleKey) ||
+      isLikelySameSongVariant(titleKey, excludedTitles)
+    ) {
       continue;
     }
 
@@ -178,7 +204,7 @@ function normalizeRecommendedTracks(
     }
   }
 
-  return deduped.length > 0 ? deduped : buildFreshRecommendationCandidates(seedPlaylist);
+  return deduped;
 }
 
 function getRecommendedPlaylistPath() {
@@ -311,6 +337,66 @@ function buildFreshRecommendationCandidates(
       sourceTags: ["日系摇滚", "动漫原声"],
       vocalType: "男声",
       energy: 4,
+    },
+    {
+      title: "我用什么把你留住",
+      artist: "福禄寿FloruitShow",
+      album: "我用什么把你留住",
+      notes: "延续女声、叙事和不舍感，但比原歌单更有合唱式的情绪推进。",
+      moodTags: ["不舍", "叙事", "缓慢"],
+      sourceTags: ["华语独立", "女声合唱"],
+      vocalType: "女声",
+      energy: 3,
+    },
+    {
+      title: "秦皇岛",
+      artist: "万能青年旅店",
+      album: "万能青年旅店",
+      notes: "从华语摇滚线索延伸到更松弛的城市叙事，保留粗粝但不过度刺耳。",
+      moodTags: ["城市", "低沉", "叙事"],
+      sourceTags: ["华语摇滚", "独立摇滚"],
+      vocalType: "男声",
+      energy: 3,
+    },
+    {
+      title: "鱼仔",
+      artist: "卢广仲",
+      album: "鱼仔",
+      notes: "承接怀旧与私人记忆方向，用更温柔的台式民谣做一点明亮补位。",
+      moodTags: ["怀旧", "温柔", "海风"],
+      sourceTags: ["华语民谣", "台语流行"],
+      vocalType: "男声",
+      energy: 2,
+    },
+    {
+      title: "Last Dance",
+      artist: "伍佰 & China Blue",
+      album: "爱情的尽头",
+      notes: "沿着老派华语摇滚与复古情绪推进，熟悉但不是原歌单同曲变体。",
+      moodTags: ["复古", "摇晃", "怀旧"],
+      sourceTags: ["华语摇滚", "经典老歌"],
+      vocalType: "男声",
+      energy: 3,
+    },
+    {
+      title: "One Last Kiss",
+      artist: "宇多田ヒカル",
+      album: "One Last Kiss",
+      notes: "从 EVA 与外语女声线索外扩，保留末世感和告别感。",
+      moodTags: ["告别", "失重", "末世"],
+      sourceTags: ["日系流行", "影视原声"],
+      vocalType: "女声",
+      energy: 3,
+    },
+    {
+      title: "Sweet Dreams",
+      artist: "Jang Nara",
+      album: "Sweet Dream",
+      notes: "在低饱和情绪之外加一点轻盈的亚洲流行质感，作为温和创新。",
+      moodTags: ["轻盈", "梦感", "柔软"],
+      sourceTags: ["韩语流行", "女声流行"],
+      vocalType: "女声",
+      energy: 3,
     },
   ];
 

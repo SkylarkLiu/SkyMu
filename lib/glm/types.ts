@@ -44,6 +44,10 @@ export type GlmRecommendedPlaylistRequest = {
     searchDirections: string[];
     avoid: string[];
   };
+  excludeTracks?: Array<{
+    title: string;
+    artist: string;
+  }>;
   targetCount: number;
 };
 

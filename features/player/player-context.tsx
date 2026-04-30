@@ -41,6 +41,10 @@ type PreparedPlayback = {
   track: Track;
   episode?: RadioRenderResponse;
 };
+type QueueView = Pick<
+  PlaybackState,
+  "playlist" | "queue" | "recommendationDebug"
+>;
 
 type PlayerContextValue = {
   playback?: PlaybackState;
@@ -105,6 +109,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [radioCacheStatus, setRadioCacheStatus] = useState("等待电台文案生成。");
   const [isClearingRadioCache, setIsClearingRadioCache] = useState(false);
   const [isPreparingPlayback, setIsPreparingPlayback] = useState(false);
+  const [queueView, setQueueView] = useState<QueueView>();
   const [activeStage, setActiveStage] = useState<"idle" | "radio" | "music">("idle");
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [musicAudioElement, setMusicAudioElement] =
@@ -141,25 +146,40 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       options?: { forceRefresh?: boolean };
     }) => loadMusicPlaylist(playlistId, options),
     onSuccess: (playback) => {
-      lastPreparedTrackIdRef.current = undefined;
-      activeRadioEpisodeRef.current = undefined;
-      setRadioEpisode(undefined);
-      setPreloadedNextEpisode(undefined);
-      setCaptionMs(0);
-      setProgressMs(0);
-      setDurationMs(0);
+      setQueueView({
+        playlist: playback.playlist,
+        queue: playback.queue,
+        recommendationDebug: playback.recommendationDebug,
+      });
       setRadioStatus(
         playback.playlist?.id === "recommended"
-          ? "已切换到推荐歌单，等待播报开始。"
-          : "已切换到种子歌单，等待播报开始。",
+          ? "已载入推荐歌单，当前歌曲会继续播放。"
+          : "已载入种子歌单，当前歌曲会继续播放。",
       );
-      queryClient.setQueryData(["music", "current"], playback);
-      void queryClient.invalidateQueries({ queryKey: ["music", "current"] });
     },
   });
 
   const current = data?.current;
-  const queue = useMemo(() => data?.queue ?? [], [data?.queue]);
+  const queue = useMemo(
+    () => queueView?.queue ?? data?.queue ?? [],
+    [data?.queue, queueView?.queue],
+  );
+  const playback = useMemo<PlaybackState | undefined>(() => {
+    if (!data) {
+      return undefined;
+    }
+
+    if (!queueView) {
+      return data;
+    }
+
+    return {
+      ...data,
+      queue: queueView.queue,
+      playlist: queueView.playlist,
+      recommendationDebug: queueView.recommendationDebug,
+    };
+  }, [data, queueView]);
   const isPlaying = data?.isPlaying ?? false;
   const effectiveVolume = Math.min(userVolume, duckedVolume);
   const currentCaption = useMemo(
@@ -426,16 +446,19 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         if (!targetTrack) {
           const result = await control.mutateAsync({ command, trackId });
           if (isPlaybackState(result)) {
+            setQueueView(undefined);
             queryClient.setQueryData(["music", "current"], result);
           }
           return;
         }
 
         const prepared = await preparePlayback(targetTrack, queue);
-        const result = await control.mutateAsync({ command, trackId });
+        const controlCommand = resolveProviderCommand(command, targetTrack, current, queue);
+        const result = await control.mutateAsync(controlCommand);
         const playbackTrack = isPlaybackState(result) ? result.current : targetTrack;
 
         if (isPlaybackState(result)) {
+          setQueueView(undefined);
           queryClient.setQueryData(["music", "current"], result);
         }
 
@@ -612,7 +635,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<PlayerContextValue>(
     () => ({
-      playback: data,
+      playback,
       current,
       queue,
       isLoading,
@@ -654,7 +677,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       clearCurrentRadioScriptCache,
     }),
     [
-      data,
+      playback,
       current,
       queue,
       isLoading,
@@ -799,6 +822,10 @@ function getNextTrack(current: Track, queue: Track[]) {
   }
 
   const index = queue.findIndex((track) => track.id === current.id);
+  if (index < 0) {
+    return queue[0];
+  }
+
   return queue[(index + 1 + queue.length) % queue.length];
 }
 
@@ -808,7 +835,34 @@ function getPreviousTrack(current: Track, queue: Track[]) {
   }
 
   const index = queue.findIndex((track) => track.id === current.id);
+  if (index < 0) {
+    return queue[queue.length - 1];
+  }
+
   return queue[(index - 1 + queue.length) % queue.length];
+}
+
+function resolveProviderCommand(
+  command: Exclude<PlayerCommand, "pause">,
+  targetTrack: Track,
+  current: Track | undefined,
+  queue: Track[],
+) {
+  const currentIsInQueue = Boolean(
+    current && queue.some((track) => track.id === current.id),
+  );
+
+  if ((command === "next" || command === "previous") && !currentIsInQueue) {
+    return {
+      command: "play" as const,
+      trackId: targetTrack.id,
+    };
+  }
+
+  return {
+    command,
+    trackId: command === "play" ? targetTrack.id : undefined,
+  };
 }
 
 function resolveCommandTrack(

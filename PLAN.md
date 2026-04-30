@@ -105,7 +105,11 @@ SkyMu
 
 > 2026-04-30 进度：Now Playing 交互与首屏适配继续收紧。上一首/下一首/队列点歌共用播放准备锁，避免 TTS 尚未完成时重复触发导致状态错位；电台字幕改用 `requestAnimationFrame` 读取 audio currentTime，并按真实音频 duration 校正 MiMo 估算字幕轴。Now 页面外层宽度增大、留白和主卡高度下调，封面、频谱、进度条与字幕区域更贴合当前屏幕。
 
-> 2026-04-30 进度：Now Playing 增加种子歌单收藏入口。主播放控件行新增爱心按钮，透明空心表示当前歌曲不在 `seed-playlist`，点击后复用歌曲元数据分析接口自动补 mood/source/vocal/energy 并写入种子歌单；深色实心表示已收藏。写入后刷新 seed-playlist 与当前播放状态，保持偏好页和播放页同步。
+> 2026-04-30 进度：Now Playing 增加种子歌单收藏入口。主播放控件行新增爱心按钮，透明空心表示当前歌曲不在 `seed-playlist`，点击后复用歌曲元数据分析接口自动补 mood/source/vocal/energy 并写入种子歌单；深色实心表示已收藏。写入后只刷新 seed-playlist 视图，不主动切换当前播放。
+
+> 2026-04-30 进度：歌单操作改为不打断当前播放。种子歌单新增/删除/编辑不再触发 music provider 重新加载，也不刷新 Now Playing 的 current；Now Playing 的种子/推荐歌单切换只更新队列视图和调试信息，保留当前歌曲、进度、电台文案与播放状态。若当前歌曲不在新队列中，用户点击下一首/上一首时再进入新队列。
+
+> 2026-04-30 进度：推荐歌单缓存语义收紧。点击“推荐歌单”优先读取本地 `recommended-playlist.json`，即使 seed-playlist 后续变化也不自动重建；只有“刷新推荐歌单”会设置 `forceRefresh` 并重新调用 brain。刷新时会把 seed-playlist 与上一期推荐歌单合并为排除列表，服务端 normalize/fallback 阶段也会过滤同名、同曲变体与上一期歌曲。
 
 ---
 

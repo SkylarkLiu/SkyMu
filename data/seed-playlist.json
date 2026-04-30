@@ -134,6 +134,78 @@
       "sourceTags": [],
       "vocalType": "器乐",
       "energy": 2
+    },
+    {
+      "title": "暗涌",
+      "artist": "王菲",
+      "album": "暗涌 王菲",
+      "notes": "王菲的经典作品，情感内敛而深刻，暗流涌动",
+      "moodTags": [
+        "忧郁",
+        "深情",
+        "内省",
+        "细腻"
+      ],
+      "sourceTags": [
+        "华语流行",
+        "经典",
+        "女性视角"
+      ],
+      "vocalType": "女声",
+      "energy": 3
+    },
+    {
+      "title": "Ref:rain",
+      "artist": "Aimer",
+      "album": "Ref:rain Aimer",
+      "notes": "动画《恋如雨止》片尾曲，温柔雨景般的抒情曲。",
+      "moodTags": [
+        "温柔",
+        "抒情",
+        "伤感",
+        "治愈"
+      ],
+      "sourceTags": [
+        "动画歌曲",
+        "日系"
+      ],
+      "vocalType": "女声",
+      "energy": 2
+    },
+    {
+      "title": "我用什么把你留住 (Live)",
+      "artist": "福禄寿FloruitShow",
+      "album": "我用什么把你留住 福禄寿FloruitShow",
+      "notes": "福禄寿FloruitShow现场演绎，歌曲探讨留住与失去，情感深沉。",
+      "moodTags": [
+        "深情",
+        "悲伤",
+        "追问"
+      ],
+      "sourceTags": [
+        "现场",
+        "创作"
+      ],
+      "vocalType": "女声",
+      "energy": 3
+    },
+    {
+      "title": "鱼仔",
+      "artist": "卢广仲",
+      "album": "鱼仔 卢广仲",
+      "notes": "卢广仲的《鱼仔》是一首温暖治愈的抒情歌曲，表达思念与陪伴的情感。",
+      "moodTags": [
+        "温暖",
+        "思念",
+        "治愈"
+      ],
+      "sourceTags": [
+        "华语",
+        "流行",
+        "民谣"
+      ],
+      "vocalType": "男声",
+      "energy": 2
     }
   ]
 }

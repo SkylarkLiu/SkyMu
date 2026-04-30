@@ -47,21 +47,18 @@ export function SeedPlaylistPanel() {
       setArtist("");
       setSelectedTrack(null);
       invalidatePlaylist();
-      void queryClient.invalidateQueries({ queryKey: ["music", "current"] });
     },
   });
   const deleteTrack = useMutation({
     mutationFn: deleteSeedPlaylistTrackRequest,
     onSuccess: () => {
       invalidatePlaylist();
-      void queryClient.invalidateQueries({ queryKey: ["music", "current"] });
     },
   });
   const updateTrack = useMutation({
     mutationFn: updateSeedPlaylistTrackRequest,
     onSuccess: () => {
       invalidatePlaylist();
-      void queryClient.invalidateQueries({ queryKey: ["music", "current"] });
     },
   });
 

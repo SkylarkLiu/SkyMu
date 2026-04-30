@@ -5,7 +5,6 @@ import {
   loadSeedPlaylist,
   seedPlaylistTrackSchema,
 } from "@/features/music/seed-playlist";
-import { syncSeedPlaylistPlayback } from "@/features/music/playlist-sync";
 
 const addSeedTrackRequestSchema = z.object({
   track: seedPlaylistTrackSchema,
@@ -36,7 +35,6 @@ export async function POST(request: Request) {
   }
 
   const playlist = await addSeedPlaylistTrack(parsed.data.track);
-  await syncSeedPlaylistPlayback();
 
   return NextResponse.json({
     ok: true,

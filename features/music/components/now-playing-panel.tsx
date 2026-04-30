@@ -198,7 +198,6 @@ function FavoriteSeedTrackButton() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["seed-playlist"] });
-      void queryClient.invalidateQueries({ queryKey: ["music", "current"] });
     },
   });
 
