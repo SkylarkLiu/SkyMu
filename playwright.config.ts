@@ -17,7 +17,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `GLM_API_KEY= SKYMU_MUSIC_PROVIDER=mock VOICE_PROVIDER=mock SKYMU_DB_PATH=${e2eDbPath} SKYMU_MOCK_STREAM_URL=/audio/e2e-stream.mp3 pnpm exec next start --port ${e2ePort}`,
+    command: `SKYMU_BRAIN_PROVIDER=deepseek DEEPSEEK_API_KEY= SKYMU_MUSIC_PROVIDER=mock VOICE_PROVIDER=mock SKYMU_DB_PATH=${e2eDbPath} SKYMU_MOCK_STREAM_URL=/audio/e2e-stream.mp3 pnpm exec next start --port ${e2ePort}`,
     url: `http://127.0.0.1:${e2ePort}`,
     reuseExistingServer: false,
   },

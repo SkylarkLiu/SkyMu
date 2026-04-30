@@ -3,8 +3,9 @@ import { z } from "zod";
 import { getMusicProvider } from "@/features/music/provider";
 
 const musicControlRequestSchema = z.object({
-  command: z.enum(["play", "pause", "resume", "previous", "next"]),
+  command: z.enum(["play", "pause", "resume", "previous", "next", "volume"]),
   trackId: z.string().optional(),
+  volume: z.number().min(0).max(1).optional(),
 });
 
 export async function POST(request: Request) {
@@ -43,6 +44,23 @@ export async function POST(request: Request) {
 
   if (command === "previous") {
     return NextResponse.json(await provider.previous());
+  }
+
+  if (command === "volume") {
+    if (!provider.setVolume || typeof parsed.data.volume !== "number") {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: {
+            code: "UNSUPPORTED_MUSIC_VOLUME",
+            message: "Current music provider does not support volume control.",
+          },
+        },
+        { status: 400 },
+      );
+    }
+
+    return NextResponse.json(await provider.setVolume(parsed.data.volume));
   }
 
   return NextResponse.json(await provider.next());

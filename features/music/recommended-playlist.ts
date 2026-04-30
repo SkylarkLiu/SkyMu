@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
 import { z } from "zod";
-import { getGlmProvider } from "@/lib/glm/client";
+import { getBrainProvider } from "@/lib/glm/client";
 import { hashPlaylist, loadOrCreateSeedPlaylistAnalysis } from "./playlist-analysis";
 import {
   loadSeedPlaylist,
@@ -12,7 +12,11 @@ import {
 
 export const recommendedPlaylistSchema = z.object({
   name: z.string().trim().min(1),
-  source: z.enum(["glm-recommended-playlist", "fallback-recommended-playlist"]),
+  source: z.enum([
+    "brain-recommended-playlist",
+    "glm-recommended-playlist",
+    "fallback-recommended-playlist",
+  ]),
   generatedAt: z.string().trim().min(1),
   seedPlaylistHash: z.string().trim().min(8),
   tracks: z.array(seedPlaylistTrackSchema).min(1),
@@ -85,7 +89,7 @@ async function generateRecommendedPlaylist(
   seedPlaylist: SeedPlaylist,
   seedPlaylistHash: string,
 ): Promise<RecommendedPlaylist> {
-  const provider = getGlmProvider();
+  const provider = getBrainProvider();
 
   if (provider.kind === "brain") {
     const analysis = await loadOrCreateSeedPlaylistAnalysis().catch(() => null);
@@ -108,10 +112,10 @@ async function generateRecommendedPlaylist(
     if (parsed.success) {
       return {
         name: parsed.data.name,
-        source: "glm-recommended-playlist",
+        source: "brain-recommended-playlist",
         generatedAt: new Date().toISOString(),
         seedPlaylistHash,
-        tracks: normalizeRecommendedTracks(parsed.data.tracks),
+        tracks: normalizeRecommendedTracks(parsed.data.tracks, seedPlaylist),
       };
     }
   }
@@ -128,23 +132,34 @@ function buildFallbackRecommendedPlaylist(
     source: "fallback-recommended-playlist",
     generatedAt: new Date().toISOString(),
     seedPlaylistHash,
-    tracks: seedPlaylist.tracks.slice(0, 8).map((track) => ({
-      ...track,
-      notes:
-        track.notes ||
-        "当前推荐歌单由系统基于种子歌单保守生成，保留原始口味线索。",
-    })),
+    tracks: normalizeRecommendedTracks(
+      buildFreshRecommendationCandidates(seedPlaylist),
+      seedPlaylist,
+    ),
   };
 }
 
-function normalizeRecommendedTracks(tracks: SeedPlaylistTrack[]) {
+function normalizeRecommendedTracks(
+  tracks: SeedPlaylistTrack[],
+  seedPlaylist: SeedPlaylist,
+) {
+  const seedTitles = new Set(
+    seedPlaylist.tracks.map((track) => normalizeTitleForFreshness(track.title)),
+  );
   const seenTitles = new Set<string>();
   const artistCounts = new Map<string, number>();
   const deduped: SeedPlaylistTrack[] = [];
 
-  for (const track of tracks) {
-    const titleKey = normalizeText(track.title);
-    const artistKey = normalizeText(track.artist);
+  for (const track of [
+    ...tracks,
+    ...buildFreshRecommendationCandidates(seedPlaylist),
+  ]) {
+    const titleKey = normalizeTitleForFreshness(track.title);
+    const artistKey = normalizeArtist(track.artist);
+
+    if (seedTitles.has(titleKey) || isLikelySameSongVariant(titleKey, seedTitles)) {
+      continue;
+    }
 
     if (seenTitles.has(titleKey)) {
       continue;
@@ -157,9 +172,13 @@ function normalizeRecommendedTracks(tracks: SeedPlaylistTrack[]) {
     deduped.push(track);
     seenTitles.add(titleKey);
     artistCounts.set(artistKey, (artistCounts.get(artistKey) ?? 0) + 1);
+
+    if (deduped.length >= 8) {
+      break;
+    }
   }
 
-  return deduped.length > 0 ? deduped.slice(0, 12) : tracks.slice(0, 8);
+  return deduped.length > 0 ? deduped : buildFreshRecommendationCandidates(seedPlaylist);
 }
 
 function getRecommendedPlaylistPath() {
@@ -179,8 +198,155 @@ function getRecommendedPlaylistPath() {
   );
 }
 
-function normalizeText(value: string) {
+function buildFreshRecommendationCandidates(
+  seedPlaylist: SeedPlaylist,
+): SeedPlaylistTrack[] {
+  const seedText = seedPlaylist.tracks
+    .flatMap((track) => [
+      track.title,
+      track.artist,
+      track.notes,
+      ...track.moodTags,
+      ...track.sourceTags,
+    ])
+    .join(" ")
+    .toLowerCase();
+  const baseCandidates: SeedPlaylistTrack[] = [
+    {
+      title: "暗涌",
+      artist: "王菲",
+      album: "玩具",
+      notes: "沿着克制女声和暗色情绪继续走，但换成更冷静的华语表达。",
+      moodTags: ["克制", "暗涌", "疏离"],
+      sourceTags: ["华语流行", "女声抒情"],
+      vocalType: "女声",
+      energy: 2,
+    },
+    {
+      title: "山海",
+      artist: "草东没有派对",
+      album: "丑奴儿",
+      notes: "保留华语摇滚的宣泄感，但质地更粗粝，也更有新鲜边缘。",
+      moodTags: ["宣泄", "冷感", "粗粝"],
+      sourceTags: ["华语摇滚", "独立摇滚"],
+      vocalType: "男声",
+      energy: 4,
+    },
+    {
+      title: "小半",
+      artist: "陈粒",
+      album: "小梦大半",
+      notes: "接近歌单里的私人叙事和温柔回望，但旋律与表达更轻盈。",
+      moodTags: ["温柔", "回望", "私人"],
+      sourceTags: ["华语独立", "女声抒情"],
+      vocalType: "女声",
+      energy: 2,
+    },
+    {
+      title: "杀死那个石家庄人",
+      artist: "万能青年旅店",
+      album: "万能青年旅店",
+      notes: "从经典华语摇滚延伸到更具叙事感的城市摇滚。",
+      moodTags: ["叙事", "沉郁", "宣泄"],
+      sourceTags: ["华语摇滚", "独立摇滚"],
+      vocalType: "男声",
+      energy: 4,
+    },
+    {
+      title: "Ref:rain",
+      artist: "Aimer",
+      album: "Penny Rain",
+      notes: "靠近动漫/影视原声的湿润情绪，但换成日系女声的清冷质感。",
+      moodTags: ["雨感", "忧伤", "柔软"],
+      sourceTags: ["日系流行", "动漫原声"],
+      vocalType: "女声",
+      energy: 2,
+    },
+    {
+      title: "你曾是少年",
+      artist: "S.H.E",
+      album: "你曾是少年",
+      notes: "承接怀旧和青春记忆线索，但更明亮，作为轻微风格创新。",
+      moodTags: ["怀旧", "明亮", "青春"],
+      sourceTags: ["华语流行", "合唱"],
+      vocalType: "女声",
+      energy: 3,
+    },
+    {
+      title: "安和桥",
+      artist: "宋冬野",
+      album: "安和桥北",
+      notes: "延续低速叙事和私人记忆感，让歌单多一点民谣留白。",
+      moodTags: ["低速", "回忆", "留白"],
+      sourceTags: ["华语民谣", "叙事"],
+      vocalType: "男声",
+      energy: 2,
+    },
+    {
+      title: "なんでもないや",
+      artist: "RADWIMPS",
+      album: "君の名は。",
+      notes: "从动漫原声方向延伸，保留情绪张力，同时带一点明亮的电影感。",
+      moodTags: ["电影感", "回望", "释然"],
+      sourceTags: ["动漫原声", "日系摇滚"],
+      vocalType: "男声",
+      energy: 3,
+    },
+    {
+      title: "陀飞轮",
+      artist: "陈奕迅",
+      album: "Time Flies",
+      notes: "延续成熟华语叙事和时间感，适合作为冷静的情绪补位。",
+      moodTags: ["时间感", "克制", "成熟"],
+      sourceTags: ["粤语流行", "华语流行"],
+      vocalType: "男声",
+      energy: 3,
+    },
+    {
+      title: "After Dark",
+      artist: "Asian Kung-Fu Generation",
+      album: "ワールド ワールド ワールド",
+      notes: "从动漫原声与摇滚边缘轻轻外扩，带一点速度但不刺眼。",
+      moodTags: ["疾走", "热血", "明亮"],
+      sourceTags: ["日系摇滚", "动漫原声"],
+      vocalType: "男声",
+      energy: 4,
+    },
+  ];
+
+  if (seedText.includes("摇滚") || seedText.includes("rock")) {
+    return baseCandidates;
+  }
+
+  return [
+    ...baseCandidates.filter((track) => track.energy <= 3),
+    ...baseCandidates.filter((track) => track.energy > 3),
+  ];
+}
+
+function normalizeTitleForFreshness(value: string) {
+  return value
+    .toLowerCase()
+    .replace(/[（(【\[].*?[）)】\]]/g, "")
+    .replace(/\b(live|remix|dj|cover|伴奏|翻唱|加速| slowed|reverb)\b/gi, "")
+    .replace(/[^\p{L}\p{N}]+/gu, "")
+    .trim();
+}
+
+function normalizeArtist(value: string) {
   return value.toLowerCase().replace(/\s+/g, "").trim();
+}
+
+function isLikelySameSongVariant(titleKey: string, seedTitles: Set<string>) {
+  if (!titleKey) {
+    return true;
+  }
+
+  return Array.from(seedTitles).some(
+    (seedTitle) =>
+      seedTitle &&
+      (titleKey.includes(seedTitle) || seedTitle.includes(titleKey)),
+  );
 }
 
 function safeJsonParse(raw: string) {

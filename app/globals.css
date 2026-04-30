@@ -144,6 +144,15 @@ input {
   background: rgba(var(--color-line-soft), 0.52);
 }
 
+.skymu-wave-bar {
+  height: var(--wave-height);
+  transform-origin: bottom;
+  transition:
+    height var(--dur-slow) var(--ease-soft),
+    opacity var(--dur-slow) var(--ease-soft),
+    transform var(--dur-slow) var(--ease-soft);
+}
+
 ::selection {
   color: rgb(var(--color-text-primary));
   background: rgba(201, 212, 221, 0.72);

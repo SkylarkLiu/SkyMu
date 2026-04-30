@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     style: "calm",
   });
 
-  if (!result.ok && process.env.VOICE_PROVIDER === "edge") {
+  if (!result.ok && process.env.VOICE_PROVIDER !== "mock") {
     return NextResponse.json(
       await createFallbackTtsProvider().speak({
         text: parsed.data.text,

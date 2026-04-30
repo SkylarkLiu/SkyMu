@@ -3,7 +3,7 @@ import { agentChatResponseSchema, agentResponseSchema } from "@/features/agent/s
 import { fallbackAgentResponse } from "@/features/agent/router";
 
 describe("agent response schema", () => {
-  it("accepts structured GLM output", () => {
+  it("accepts structured brain output", () => {
     const parsed = agentResponseSchema.safeParse({
       intent: "recommend_music",
       reason: "scene request",

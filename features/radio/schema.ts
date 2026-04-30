@@ -18,6 +18,7 @@ export const radioRenderRequestSchema = z.object({
     .enum(["late_night_dj", "morning_radio", "quiet_gallery"])
     .optional()
     .default("quiet_gallery"),
+  voicePrompt: z.string().trim().min(1).max(500).optional(),
   forceRefresh: z.boolean().optional().default(false),
 });
 

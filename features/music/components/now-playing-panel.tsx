@@ -13,6 +13,7 @@ import {
 import { SoftButton } from "@/components/ui/soft-button";
 import type { RecommendationDebug, Track } from "@/features/music/provider";
 import { usePlayer } from "@/features/player/player-context";
+import { MusicWaveWidget } from "./music-wave-widget";
 
 const defaultCover = "/covers/default-cover.svg";
 
@@ -51,6 +52,10 @@ function PlayerFocus() {
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/14 via-transparent to-white/8" />
         </div>
+        <MusicWaveWidget
+          audioElement={player.musicAudioElement}
+          isPlaying={player.isPlaying}
+        />
       </div>
 
       <div className="flex min-w-0 flex-col justify-center">
@@ -68,27 +73,27 @@ function PlayerFocus() {
         <p className="mt-5 max-w-2xl leading-7 text-text-secondary md:mt-7">
           {reason}
         </p>
-        {current?.playbackIssue ? (
-          <p
-            data-testid="playback-issue"
-            className="mt-5 rounded-lg border border-line-soft/45 bg-white/24 px-4 py-3 text-sm leading-6 text-text-secondary"
-          >
-            {current.playbackIssue.message}
-          </p>
-        ) : null}
 
-        <div className="mt-7 flex flex-wrap gap-3 md:mt-9">
-          <SoftButton
+        <div className="mt-7 flex flex-wrap items-center gap-4 md:mt-9 md:flex-nowrap">
+          <PlayerIconButton
+            ariaLabel="上一首"
             data-testid="player-previous"
             disabled={player.isPending}
+            icon="previous"
             onClick={() => player.runCommand("previous")}
-          >
-            上一首
-          </SoftButton>
-          <SoftButton
+          />
+          <PlayerIconButton
+            ariaLabel={
+              player.needsUserGesture
+                ? "继续播放"
+                : player.isPlaying
+                  ? "暂停"
+                  : "继续"
+            }
             data-testid="player-play-toggle"
             disabled={player.isPending}
-            tone="filled"
+            icon={player.isPlaying && !player.needsUserGesture ? "pause" : "play"}
+            primary
             onClick={() =>
               player.needsUserGesture
                 ? player.resumePlayback()
@@ -96,22 +101,81 @@ function PlayerFocus() {
                 ? player.runCommand("pause")
                 : player.runCommand("resume")
             }
-          >
-            {player.needsUserGesture ? "继续播放" : player.isPlaying ? "暂停" : "继续"}
-          </SoftButton>
-          <SoftButton
+          />
+          <PlayerIconButton
+            ariaLabel="下一首"
             data-testid="player-next"
             disabled={player.isPending}
+            icon="next"
             onClick={() => player.runCommand("next")}
-          >
-            下一首
-          </SoftButton>
+          />
+          <CompactVolumeControl />
         </div>
 
         <ProgressControl />
-        <VolumeControl />
       </div>
     </section>
+  );
+}
+
+function PlayerIconButton({
+  ariaLabel,
+  disabled,
+  icon,
+  onClick,
+  primary = false,
+  ...props
+}: {
+  "data-testid": string;
+  ariaLabel: string;
+  disabled: boolean;
+  icon: "previous" | "play" | "pause" | "next";
+  onClick: () => void;
+  primary?: boolean;
+}) {
+  return (
+    <button
+      {...props}
+      aria-label={ariaLabel}
+      className={`grid h-14 w-14 shrink-0 place-items-center rounded-full border transition duration-[var(--dur-base)] ease-soft hover:border-white/70 hover:bg-white/36 disabled:opacity-45 ${
+        primary
+          ? "border-white/55 bg-white/38 shadow-soft"
+          : "border-line-soft/45 bg-white/18"
+      }`}
+      disabled={disabled}
+      type="button"
+      onClick={onClick}
+    >
+      <PlaybackGlyph type={icon} />
+    </button>
+  );
+}
+
+function PlaybackGlyph({ type }: { type: "previous" | "play" | "pause" | "next" }) {
+  if (type === "pause") {
+    return (
+      <span className="flex h-5 w-5 items-center justify-center gap-1">
+        <span className="h-5 w-1.5 rounded-full bg-text-primary/85" />
+        <span className="h-5 w-1.5 rounded-full bg-text-primary/85" />
+      </span>
+    );
+  }
+
+  if (type === "previous" || type === "next") {
+    return (
+      <span
+        className={`relative block h-6 w-7 ${
+          type === "previous" ? "scale-x-[-1]" : ""
+        }`}
+      >
+        <span className="absolute right-0 top-0 h-6 w-1 rounded-full bg-text-primary/85" />
+        <span className="absolute left-0 top-1/2 h-0 w-0 -translate-y-1/2 border-y-[10px] border-l-[16px] border-y-transparent border-l-text-primary/85" />
+      </span>
+    );
+  }
+
+  return (
+    <span className="ml-1 block h-0 w-0 border-y-[12px] border-l-[18px] border-y-transparent border-l-text-primary/85" />
   );
 }
 
@@ -359,15 +423,38 @@ function RadioPanel() {
     <section data-testid="radio-panel" className="min-w-0">
       <div className="grid gap-5">
         <div className="rounded-xl border border-line-soft/40 bg-white/24 p-5">
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <p className="text-sm text-text-muted">电台文案</p>
-            <SoftButton
-              data-testid="radio-render-button"
-              disabled={player.isPending}
-              onClick={player.renderCurrentRadio}
-            >
-              重新生成电台播报
-            </SoftButton>
+            <div className="flex flex-wrap items-center justify-end gap-3">
+              <div
+                aria-label="电台音色"
+                className="flex rounded-full border border-white/35 bg-white/18 p-1"
+              >
+                {player.radioVoicePresets.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    data-testid={`radio-voice-${preset.id}`}
+                    aria-pressed={player.radioVoicePresetId === preset.id}
+                    className={`rounded-full px-3 py-1.5 text-xs transition duration-[var(--dur-base)] ease-soft ${
+                      player.radioVoicePresetId === preset.id
+                        ? "bg-white/60 text-text-primary shadow-soft"
+                        : "text-text-muted hover:bg-white/28 hover:text-text-secondary"
+                    }`}
+                    onClick={() => player.setRadioVoicePresetId(preset.id)}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+              <SoftButton
+                data-testid="radio-render-button"
+                disabled={player.isPending}
+                onClick={player.renderCurrentRadio}
+              >
+                重新生成电台播报
+              </SoftButton>
+            </div>
           </div>
           <p
             data-testid="radio-script"
@@ -609,7 +696,7 @@ function ProgressControl() {
   const progress = Math.min(100, Math.max(0, (player.progressMs / durationMs) * 100));
 
   return (
-    <div className="mt-7 rounded-xl border border-line-soft/35 bg-white/22 p-4 md:mt-9">
+    <div className="mt-7 flex h-[76px] flex-col justify-center rounded-xl border border-line-soft/35 bg-white/22 p-4 md:mt-9">
       <div className="flex items-center justify-between gap-4 text-xs text-text-muted">
         <span>{formatTime(player.progressMs)}</span>
         <span>{formatTime(player.durationMs)}</span>
@@ -630,22 +717,17 @@ function ProgressControl() {
   );
 }
 
-function VolumeControl() {
+function CompactVolumeControl() {
   const player = usePlayer();
   const volumeProgress = Math.min(100, Math.max(0, player.userVolume * 100));
 
   return (
-    <div className="mt-4 rounded-xl border border-line-soft/35 bg-white/20 p-4">
-      <div className="flex items-center justify-between gap-4">
-        <p className="text-sm text-text-muted">音量</p>
-        <p data-testid="volume-value" className="text-xs text-text-muted">
-          {Math.round(player.userVolume * 100)}%
-        </p>
-      </div>
+    <div className="flex min-h-12 w-full max-w-[220px] items-center gap-3 rounded-full border border-line-soft/35 bg-white/18 px-4 py-2 md:w-[220px]">
+      <span className="text-sm text-text-muted">音量</span>
       <input
         data-testid="volume-slider"
         aria-label="音量"
-        className="skymu-range mt-4 w-full"
+        className="skymu-range min-w-0 flex-1"
         max={1}
         min={0}
         step={0.01}
@@ -654,6 +736,12 @@ function VolumeControl() {
         value={player.userVolume}
         onChange={(event) => player.setUserVolume(Number(event.target.value))}
       />
+      <span
+        data-testid="volume-value"
+        className="min-w-9 text-right text-xs text-text-muted"
+      >
+        {Math.round(player.userVolume * 100)}%
+      </span>
     </div>
   );
 }

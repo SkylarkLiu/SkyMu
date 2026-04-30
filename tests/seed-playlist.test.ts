@@ -327,10 +327,13 @@ describe("seed playlist", () => {
         name: "SkyMu 推荐歌单",
         source: "fallback-recommended-playlist",
       });
-      expect(result.data?.queue.map((track) => track.title)).toEqual([
+      expect(result.data?.queue.map((track) => track.title)).not.toEqual([
         "推荐来源 A",
         "推荐来源 B",
       ]);
+      expect(result.data?.queue.map((track) => track.title)).toEqual(
+        expect.arrayContaining(["暗涌", "小半"]),
+      );
     } finally {
       if (previousSeedPath === undefined) {
         delete process.env.SEED_PLAYLIST_PATH;

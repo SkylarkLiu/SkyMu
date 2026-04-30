@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getGlmProvider } from "@/lib/glm/client";
+import { getBrainProvider } from "@/lib/glm/client";
 import type { SeedPlaylistTrack } from "./seed-playlist";
 
 export const trackMetadataSchema = z.object({
@@ -15,7 +15,7 @@ export type TrackMetadata = z.infer<typeof trackMetadataSchema>;
 export async function analyzeSeedTrackMetadata(
   track: Pick<SeedPlaylistTrack, "title" | "artist" | "album">,
 ): Promise<TrackMetadata> {
-  const provider = getGlmProvider();
+  const provider = getBrainProvider();
   const raw = await provider
     .completeTrackMetadata({
       title: track.title,

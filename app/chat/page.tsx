@@ -7,7 +7,7 @@ export default function AgentChatPage() {
     <PageShell
       eyebrow="Agent Chat"
       title="Low voice, structured action."
-      subtitle="The first GLM loop returns schema-checked intent, say text, and executable action objects."
+      subtitle="The brain loop returns schema-checked intent, say text, and executable action objects."
     >
       <PanelCard>
         <AgentChat />

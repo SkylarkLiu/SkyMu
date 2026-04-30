@@ -1,7 +1,7 @@
 {
   "name": "SkyMu",
   "short_name": "SkyMu",
-  "description": "A quiet personal music agent powered by GLM.",
+  "description": "A quiet personal music agent powered by a configurable brain provider.",
   "start_url": "/now",
   "scope": "/",
   "display": "standalone",

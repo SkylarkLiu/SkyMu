@@ -79,9 +79,27 @@ SkyMu
 
 > 2026-04-28 进度：播放队列改为歌单粒度加载。`MusicProvider` 新增 `loadPlaylist("seed")`，Now Playing 播放队列现在带有 playlist 元信息并按 seed-playlist 整体加载；偏好页对 seed-playlist 的新增、删除、更新会在服务端同步重载当前播放队列，解决“偏好页添加歌曲后 Now Playing 队列不出现”的问题，并为后续接入“由种子歌单生成的推荐歌单”预留 playlistId 扩展点。
 
+> 2026-04-29 进度：音乐播放 provider 切换到 LX Music 本地开放 API。新增 `SKYMU_MUSIC_PROVIDER=lx` 与 `LX_MUSIC_API_BASE_URL` 配置，SkyMu 通过 `lxmusic://music/searchPlay` 把歌曲交给 LX Music 桌面端搜索播放，并通过本地 HTTP Open API 读取播放状态、歌词与基础控制；Netease provider 保留为 legacy 可选项，mock 仍用于离线测试。
+
 > 2026-04-28 进度：推荐歌单数据结构落地。新增 `recommended-playlist` 服务模块，GLM 会基于 `seed-playlist` 与歌单分析生成 `data/recommended-playlist.json`，模型不可用时使用 deterministic fallback；`MusicProvider.loadPlaylist` 扩展为支持 `seed` / `recommended`，Now Playing 播放队列新增“种子歌单 / 推荐歌单”切换，切换后按歌单粒度重新加载播放队列。
 
 > 2026-04-28 进度：推荐歌单维护入口补齐。Now Playing 播放队列区域新增“刷新推荐歌单”按钮，显式调用 `loadPlaylist("recommended", { forceRefresh: true })`，用于在 seed-playlist 调整后立即让 GLM 重新生成推荐歌单；README 同步补充项目视觉风格与推荐歌单刷新说明。
+
+> 2026-04-29 进度：Now Playing 电台氛围细节补齐。新增 `AudioWaveWidget` 装饰组件，放置在主播放器左侧封面下方，以 16 根低对比圆角 bar 呈现柔和音乐波浪；组件接入 `isPlaying`，播放时轻微呼吸动画，暂停时降低透明度，保持 SkyMu 的浅色玻璃拟态、弱边框和安静电台氛围。
+
+> 2026-04-29 进度：音乐波形从装饰动画升级为频谱驱动。`AudioWaveWidget` 替换为 `MusicWaveWidget`，优先通过播放器的 HTMLAudioElement 接入 Web Audio API、AnalyserNode 与 `getByteFrequencyData` 压缩成 18 根真实频段音柱；跨域音频无法安全采样时使用固定 `waveFrames` 兜底，避免随机跳动和影响网易云播放链路。主播放器音量控件缩短并移动到“下一首”按钮后方。
+
+> 2026-04-29 进度：Now Playing 主卡片细节对齐。`MusicWaveWidget` 宽度改为复用封面图的响应式宽度，确保频谱与上方专辑封面等长；“SKYMU Radio” 文案移动到频谱正下方居中；桌面端播放控制行改为不换行，短音量控件稳定停在“下一首”右侧。
+
+> 2026-04-29 进度：Now Playing 主卡片控件继续精修。移除主播放器内的网易云不可用调试提示栏，避免播放焦点被错误信息抢走；“上一首 / 继续 / 下一首”改为标准图标按钮样式；`MusicWaveWidget` 与播放进度控件统一为 76px 高度的长条玻璃控件，保持主卡片左右区域视觉节奏一致。
+
+> 2026-04-29 进度：推荐歌单新鲜度规则增强。GLM 推荐歌单 prompt 明确要求“风格相似、偶尔温和创新、不要同一首歌的不同版本”，并禁止原歌单同名、翻唱、Remix、Live、DJ、伴奏、加速等变体；`recommended-playlist` 在服务端增加 seed 同名/近似同名过滤和风格候选补位，fallback 不再复制 seed 原歌单，而是生成相近但耳目一新的推荐曲目。
+
+> 2026-04-29 进度：大脑 provider 默认切换为 DeepSeek。`SKYMU_BRAIN_PROVIDER` 默认值改为 `deepseek`，运行时入口从 `getGlmProvider` 调整为 `getBrainProvider`；Agent、Radio、歌单分析、歌曲元数据、推荐歌单全部继续通过统一 brain provider 路由。对外文案、README、PWA manifest、部署文档和 source 字段改为 Brain/DeepSeek 语义，GLM 仅作为显式 `SKYMU_BRAIN_PROVIDER=glm` 的可选备用。
+
+> 2026-04-30 进度：TTS provider 切换到 Xiaomi MiMo VoiceDesign。新增 `MimoTtsProvider`，通过 MiMo Speech Synthesis v2.5 的 `mimo-v2.5-tts-voicedesign` 模型按自然语言音色 prompt 生成电台播报 wav；Now Playing 电台文案右上方新增“御姐音色 / 萝莉音色”选择，TTS 缓存清理扩展到 wav 文件和 MiMo 输出目录。Edge TTS 保留为 legacy provider，mock 继续用于离线测试。
+
+> 2026-04-30 进度：LX Music 本地链路增加 smoke 诊断。新增 `pnpm smoke:lx`，会检查 LX Music 本地 Open API 的 `/status`、`/lyric`、`/volume`，并尝试通过 `lxmusic://music/searchPlay` 调起桌面端搜索播放，方便区分 SkyMu 配置问题和 LX Music 本地服务问题。
 
 ---
 

@@ -1,7 +1,7 @@
 import { readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 
-const mediaExtensions = new Set([".mp3", ".srt"]);
+const mediaExtensions = new Set([".mp3", ".srt", ".wav"]);
 
 export type TtsCacheCleanupResult = {
   scanned: number;
@@ -10,8 +10,15 @@ export type TtsCacheCleanupResult = {
 };
 
 export async function cleanupTtsCache({
-  outputDir = process.env.EDGE_TTS_OUTPUT_DIR ?? "public/audio/tts",
-  maxAgeMs = Number(process.env.EDGE_TTS_CACHE_MAX_AGE_MS ?? 1000 * 60 * 60 * 24 * 14),
+  outputDir =
+    process.env.MIMO_TTS_OUTPUT_DIR ??
+    process.env.EDGE_TTS_OUTPUT_DIR ??
+    "public/audio/tts",
+  maxAgeMs = Number(
+    process.env.TTS_CACHE_MAX_AGE_MS ??
+      process.env.EDGE_TTS_CACHE_MAX_AGE_MS ??
+      1000 * 60 * 60 * 24 * 14,
+  ),
   now = new Date(),
 }: {
   outputDir?: string;

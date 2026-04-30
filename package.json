@@ -10,8 +10,9 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "e2e": "GLM_API_KEY= SKYMU_MUSIC_PROVIDER=mock VOICE_PROVIDER=mock SKYMU_DB_PATH=./tests/e2e/.tmp/skymu-e2e.sqlite SKYMU_MOCK_STREAM_URL=/audio/e2e-stream.mp3 next build && playwright test",
+    "e2e": "SKYMU_BRAIN_PROVIDER=deepseek DEEPSEEK_API_KEY= SKYMU_MUSIC_PROVIDER=mock VOICE_PROVIDER=mock SKYMU_DB_PATH=./tests/e2e/.tmp/skymu-e2e.sqlite SKYMU_MOCK_STREAM_URL=/audio/e2e-stream.mp3 next build && playwright test",
     "smoke:netease": "node scripts/netease-smoke.mjs",
+    "smoke:lx": "node scripts/lx-smoke.mjs",
     "analyze:playlist": "node scripts/analyze-playlist.mjs",
     "netease:auth": "node scripts/netease-auth.mjs"
   },

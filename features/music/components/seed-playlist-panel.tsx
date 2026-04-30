@@ -383,7 +383,7 @@ function SeedTrackRow({
             ) : null}
           </div>
           <p className="text-xs leading-5 text-text-muted">
-            多个标签可用中文逗号、英文逗号或空格分隔。保存后，GLM 推荐和电台文案都会读取这些新线索。
+            多个标签可用中文逗号、英文逗号或空格分隔。保存后，LLM 推荐和电台文案都会读取这些新线索。
           </p>
         </div>
       ) : null}

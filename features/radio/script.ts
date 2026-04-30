@@ -1,6 +1,6 @@
 import type { RadioRenderRequest } from "./schema";
 import { buildAgentContext } from "@/features/agent/context";
-import { getGlmProvider } from "@/lib/glm/client";
+import { getBrainProvider } from "@/lib/glm/client";
 import { radioScriptResponseSchema } from "./schema";
 
 export async function buildRadioScriptWithBrain(input: RadioRenderRequest) {
@@ -9,7 +9,7 @@ export async function buildRadioScriptWithBrain(input: RadioRenderRequest) {
     tone: input.tone ?? "quiet_gallery",
   };
   const context = await buildAgentContext();
-  const provider = getGlmProvider();
+  const provider = getBrainProvider();
   const raw = await provider
     .completeRadioScript({
       ...normalizedInput,

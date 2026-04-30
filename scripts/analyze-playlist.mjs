@@ -112,7 +112,7 @@ async function generateBrainAnalysis(playlist, playlistHash) {
   const normalized = {
     ...parsed,
     playlistHash,
-    source: "glm-analysis",
+    source: "brain-analysis",
     analysisPrompt,
     recommendationRules: requiredRecommendationRules,
   };
@@ -126,7 +126,9 @@ function fillPlaylistAnalysisPrompt(playlistJson) {
 }
 
 function readProviderConfig() {
-  if (process.env.SKYMU_BRAIN_PROVIDER === "deepseek") {
+  const selectedProvider = process.env.SKYMU_BRAIN_PROVIDER ?? "deepseek";
+
+  if (selectedProvider === "deepseek") {
     if (!process.env.DEEPSEEK_API_KEY) {
       return null;
     }

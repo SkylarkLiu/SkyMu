@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import { getGlmProvider } from "@/lib/glm/client";
+import { getBrainProvider } from "@/lib/glm/client";
 import { loadSeedPlaylist, type SeedPlaylist } from "./seed-playlist";
 
 export const playlistAnalysisPrompt =
@@ -16,7 +16,7 @@ export const requiredRecommendationRules = [
 
 const playlistAnalysisSchema = z.object({
   playlistHash: z.string().trim().min(8),
-  source: z.enum(["glm-analysis", "fallback-analysis"]),
+  source: z.enum(["brain-analysis", "glm-analysis", "fallback-analysis"]),
   generatedAt: z.string().trim().min(1),
   analysisPrompt: z.string().trim().min(1),
   tasteSummary: z.string().trim().min(1),
@@ -108,7 +108,7 @@ async function generatePlaylistAnalysis(
   playlist: SeedPlaylist,
   playlistHash: string,
 ) {
-  const provider = getGlmProvider();
+  const provider = getBrainProvider();
 
   if (provider.kind === "brain") {
     const playlistJson = JSON.stringify(playlist, null, 2);
@@ -123,7 +123,10 @@ async function generatePlaylistAnalysis(
     const parsed = playlistAnalysisSchema.safeParse(raw);
 
     if (parsed.success) {
-      return parsed.data;
+      return {
+        ...parsed.data,
+        source: "brain-analysis" as const,
+      };
     }
   }
 

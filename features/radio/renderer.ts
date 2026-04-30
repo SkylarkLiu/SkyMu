@@ -33,13 +33,15 @@ export async function renderRadioEpisode(
 
   const primaryResult = await createTtsProvider().speak({
     text: script,
+    voice: input.voicePrompt,
     style: input.tone === "late_night_dj" ? "late_night" : "calm",
   });
   const ttsResult =
-    primaryResult.ok || process.env.VOICE_PROVIDER !== "edge"
+    primaryResult.ok || process.env.VOICE_PROVIDER === "mock"
       ? primaryResult
       : await createFallbackTtsProvider().speak({
           text: script,
+          voice: input.voicePrompt,
           style: input.tone === "late_night_dj" ? "late_night" : "calm",
         });
 

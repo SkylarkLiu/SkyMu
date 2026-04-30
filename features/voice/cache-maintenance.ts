@@ -22,7 +22,9 @@ export function ensureTtsCacheMaintenanceStarted() {
   void runTtsCacheMaintenance();
 
   const intervalMs = Number(
-    process.env.EDGE_TTS_CACHE_CLEANUP_INTERVAL_MS ?? 1000 * 60 * 60 * 24,
+    process.env.TTS_CACHE_CLEANUP_INTERVAL_MS ??
+      process.env.EDGE_TTS_CACHE_CLEANUP_INTERVAL_MS ??
+      1000 * 60 * 60 * 24,
   );
   state.__skymuTtsCacheMaintenance.interval = setInterval(() => {
     void runTtsCacheMaintenance();
@@ -47,7 +49,10 @@ export async function runTtsCacheMaintenance() {
     return {
       scanned: 0,
       removed: 0,
-      outputDir: process.env.EDGE_TTS_OUTPUT_DIR ?? "public/audio/tts",
+      outputDir:
+        process.env.MIMO_TTS_OUTPUT_DIR ??
+        process.env.EDGE_TTS_OUTPUT_DIR ??
+        "public/audio/tts",
     };
   }
 }

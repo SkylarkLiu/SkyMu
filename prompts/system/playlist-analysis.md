@@ -6,7 +6,7 @@
 输出字段必须包含：
 {
   "playlistHash": "输入中的 playlistHash",
-  "source": "glm-analysis",
+  "source": "brain-analysis",
   "generatedAt": "ISO 时间",
   "analysisPrompt": "根据以下歌曲内容{歌单文件}，分析用户的听歌品味与喜好",
   "tasteSummary": "中文总结，120-240 字",

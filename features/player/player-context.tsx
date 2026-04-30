@@ -30,6 +30,11 @@ import {
 } from "@/features/radio/client";
 import type { RadioRenderResponse } from "@/features/radio/schema";
 import type { TtsSegment } from "@/features/voice/tts";
+import {
+  getVoicePreset,
+  voicePresets,
+  type VoicePresetId,
+} from "@/features/voice/voice-presets";
 
 type PlayerCommand = "play" | "pause" | "resume" | "previous" | "next";
 
@@ -57,6 +62,10 @@ type PlayerContextValue = {
   progressMs: number;
   durationMs: number;
   needsUserGesture: boolean;
+  musicAudioElement: HTMLAudioElement | null;
+  radioVoicePresetId: VoicePresetId;
+  radioVoicePresets: typeof voicePresets;
+  setRadioVoicePresetId: (presetId: VoicePresetId) => void;
   setUserVolume: (volume: number) => void;
   seekTo: (nextMs: number) => void;
   resumePlayback: () => void;
@@ -90,6 +99,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [isClearingRadioCache, setIsClearingRadioCache] = useState(false);
   const [activeStage, setActiveStage] = useState<"idle" | "radio" | "music">("idle");
   const [audioUnlocked, setAudioUnlocked] = useState(false);
+  const [musicAudioElement, setMusicAudioElement] =
+    useState<HTMLAudioElement | null>(null);
+  const [radioVoicePresetId, setRadioVoicePresetId] =
+    useState<VoicePresetId>("yujie");
   const lastPreparedTrackIdRef = useRef<string | undefined>(undefined);
   const activeRadioEpisodeRef = useRef<RadioRenderResponse | undefined>(undefined);
 
@@ -175,6 +188,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setAudioUnlocked(true);
   }, [audioUnlocked]);
 
+  const selectRadioVoicePreset = useCallback((presetId: VoicePresetId) => {
+    setRadioVoicePresetId(presetId);
+    setPreloadedNextEpisode(undefined);
+  }, []);
+
   const preloadNextRadio = useCallback(
     async (track: Track, playbackQueue: Track[]) => {
       const nextTrack = getNextTrack(track, playbackQueue);
@@ -187,16 +205,21 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         currentTrack: toRadioTrack(nextTrack),
         queue: playbackQueue.map(toRadioTrack),
         tone: "quiet_gallery",
+        voicePrompt: getVoicePreset(radioVoicePresetId).prompt,
       });
       setPreloadedNextEpisode(episode);
     },
-    [],
+    [radioVoicePresetId],
   );
 
   const startSong = useCallback(() => {
     const audio = musicAudioRef.current;
     if (!audio || !current?.streamUrl) {
-      setRadioStatus(current?.playbackIssue?.message ?? "当前歌曲没有可播放音频。");
+      setRadioStatus(
+        current?.source === "lx"
+          ? "已交给 LX Music 本地播放器播放。"
+          : current?.playbackIssue?.message ?? "当前歌曲没有可播放音频。",
+      );
       return;
     }
 
@@ -206,7 +229,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setNeedsUserGesture(true);
       setRadioStatus("浏览器暂未允许播放歌曲，请再点一次播放。");
     });
-  }, [current?.playbackIssue?.message, current?.streamUrl, effectiveVolume]);
+  }, [
+    current?.playbackIssue?.message,
+    current?.source,
+    current?.streamUrl,
+    effectiveVolume,
+  ]);
 
   const playEpisodeOverPrelude = useCallback(
     (episode: RadioRenderResponse | undefined) => {
@@ -302,13 +330,20 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
               currentTrack: toRadioTrack(track),
               queue: playbackQueue.map(toRadioTrack),
               tone: "quiet_gallery",
+              voicePrompt: getVoicePreset(radioVoicePresetId).prompt,
             }, options);
       setPreloadedNextEpisode(undefined);
       setRadioCacheStatus(formatRadioCacheStatus(episode));
       playEpisodeOverPrelude(episode);
       void preloadNextRadio(track, playbackQueue);
     },
-    [playEpisodeOverPrelude, preloadedNextEpisode, preloadNextRadio, startSong],
+    [
+      playEpisodeOverPrelude,
+      preloadedNextEpisode,
+      preloadNextRadio,
+      radioVoicePresetId,
+      startSong,
+    ],
   );
 
   const renderCurrentRadio = useCallback(() => {
@@ -383,6 +418,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [playlistLoad, unlockAudio],
   );
 
+  const setMusicAudioRef = useCallback((element: HTMLAudioElement | null) => {
+    musicAudioRef.current = element;
+    setMusicAudioElement(element);
+  }, []);
+
   const seekTo = useCallback((nextMs: number) => {
     const audio = musicAudioRef.current;
     if (!audio) {
@@ -417,6 +457,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       currentTrack: toRadioTrack(current),
       queue: queue.map(toRadioTrack),
       tone: "quiet_gallery",
+      voicePrompt: getVoicePreset(radioVoicePresetId).prompt,
     }).then((episode) => {
       if (!cancelled) {
         setRadioEpisode(episode);
@@ -427,16 +468,22 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [current, isPlaying, queue, radioEpisode?.trackId]);
+  }, [current, isPlaying, queue, radioEpisode?.trackId, radioVoicePresetId]);
 
   useEffect(() => {
     const audio = musicAudioRef.current;
-    if (!audio) {
-      return;
+    if (audio) {
+      audio.volume = effectiveVolume;
     }
 
-    audio.volume = effectiveVolume;
-  }, [effectiveVolume]);
+    if (current?.source === "lx") {
+      void fetch("/api/music/control", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ command: "volume", volume: effectiveVolume }),
+      }).catch(() => undefined);
+    }
+  }, [current?.source, effectiveVolume]);
 
   useEffect(() => {
     if (!isPlaying) {
@@ -474,6 +521,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       progressMs,
       durationMs: durationMs || (current?.durationSeconds ?? 0) * 1_000,
       needsUserGesture,
+      musicAudioElement,
+      radioVoicePresetId,
+      radioVoicePresets: voicePresets,
+      setRadioVoicePresetId: selectRadioVoicePreset,
       setUserVolume: (volume) => {
         const nextVolume = clampVolume(volume);
         setUserVolumeState(nextVolume);
@@ -511,6 +562,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       progressMs,
       durationMs,
       needsUserGesture,
+      musicAudioElement,
+      radioVoicePresetId,
+      selectRadioVoicePreset,
       seekTo,
       resumePlayback,
       runCommand,
@@ -565,7 +619,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }}
       />
       <audio
-        ref={musicAudioRef}
+        ref={setMusicAudioRef}
         data-testid="music-audio"
         src={current?.streamUrl}
         className="hidden"

@@ -16,6 +16,10 @@ export type TtsResult = {
 
 export type TtsInput = {
   text: string;
+  /**
+   * Provider-specific voice value. For MiMo VoiceDesign this is the natural
+   * language voice design prompt.
+   */
   voice?: string;
   speed?: number;
   style?: "calm" | "late_night" | "warm";

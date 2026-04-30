@@ -13,10 +13,12 @@ import type {
 
 const BRAIN_TIMEOUT_MS = 10_000;
 
-export function getGlmProvider(): GlmProvider {
-  if (process.env.SKYMU_BRAIN_PROVIDER === "deepseek") {
+export function getBrainProvider(): GlmProvider {
+  const selectedProvider = process.env.SKYMU_BRAIN_PROVIDER ?? "deepseek";
+
+  if (selectedProvider === "deepseek") {
     if (!process.env.DEEPSEEK_API_KEY) {
-      return new MockGlmProvider();
+      return new MockBrainProvider();
     }
 
     return new DeepSeekProvider({
@@ -28,7 +30,7 @@ export function getGlmProvider(): GlmProvider {
   }
 
   if (!process.env.GLM_API_KEY) {
-    return new MockGlmProvider();
+    return new MockBrainProvider();
   }
 
   return new HttpGlmProvider({
@@ -336,7 +338,7 @@ type DeepSeekProviderOptions = {
   reasoningEffort: string;
 };
 
-class MockGlmProvider implements GlmProvider {
+class MockBrainProvider implements GlmProvider {
   readonly kind = "mock" as const;
 
   async completeStructured(request: GlmStructuredRequest): Promise<unknown> {
@@ -542,24 +544,96 @@ class MockGlmProvider implements GlmProvider {
   async completeRecommendedPlaylist(
     request: GlmRecommendedPlaylistRequest,
   ): Promise<unknown> {
-    const tracks = request.seedPlaylist.tracks.slice(0, request.targetCount);
-
     return {
       name: "SkyMu 推荐歌单",
-      tracks: tracks.map((track) => ({
-        title: track.title,
-        artist: track.artist,
-        album: track.album ?? "",
-        notes:
-          track.notes ||
-          "由系统根据种子歌单保守生成的推荐候选，保留原歌单的情绪轮廓。",
-        moodTags: track.moodTags ?? ["克制", "回望"],
-        sourceTags: track.sourceTags ?? ["华语流行", "情绪流行"],
-        vocalType: track.vocalType ?? "男声",
-        energy: track.energy ?? 2,
-      })),
+      tracks: buildMockRecommendedTracks().slice(0, request.targetCount),
     };
   }
+}
+
+function buildMockRecommendedTracks() {
+  return [
+    {
+      title: "暗涌",
+      artist: "王菲",
+      album: "玩具",
+      notes: "沿着克制女声和暗色情绪继续走，但换成更冷静的华语表达。",
+      moodTags: ["克制", "暗涌", "疏离"],
+      sourceTags: ["华语流行", "女声抒情"],
+      vocalType: "女声",
+      energy: 2,
+    },
+    {
+      title: "山海",
+      artist: "草东没有派对",
+      album: "丑奴儿",
+      notes: "保留华语摇滚的宣泄感，但质地更粗粝，也更有新鲜边缘。",
+      moodTags: ["宣泄", "冷感", "粗粝"],
+      sourceTags: ["华语摇滚", "独立摇滚"],
+      vocalType: "男声",
+      energy: 4,
+    },
+    {
+      title: "小半",
+      artist: "陈粒",
+      album: "小梦大半",
+      notes: "接近歌单里的私人叙事和温柔回望，但旋律与表达更轻盈。",
+      moodTags: ["温柔", "回望", "私人"],
+      sourceTags: ["华语独立", "女声抒情"],
+      vocalType: "女声",
+      energy: 2,
+    },
+    {
+      title: "杀死那个石家庄人",
+      artist: "万能青年旅店",
+      album: "万能青年旅店",
+      notes: "从经典华语摇滚延伸到更具叙事感的城市摇滚。",
+      moodTags: ["叙事", "沉郁", "宣泄"],
+      sourceTags: ["华语摇滚", "独立摇滚"],
+      vocalType: "男声",
+      energy: 4,
+    },
+    {
+      title: "Ref:rain",
+      artist: "Aimer",
+      album: "Penny Rain",
+      notes: "靠近动漫/影视原声的湿润情绪，但换成日系女声的清冷质感。",
+      moodTags: ["雨感", "忧伤", "柔软"],
+      sourceTags: ["日系流行", "动漫原声"],
+      vocalType: "女声",
+      energy: 2,
+    },
+    {
+      title: "你曾是少年",
+      artist: "S.H.E",
+      album: "你曾是少年",
+      notes: "承接怀旧和青春记忆线索，但更明亮，作为轻微风格创新。",
+      moodTags: ["怀旧", "明亮", "青春"],
+      sourceTags: ["华语流行", "合唱"],
+      vocalType: "女声",
+      energy: 3,
+    },
+    {
+      title: "安和桥",
+      artist: "宋冬野",
+      album: "安和桥北",
+      notes: "延续低速叙事和私人记忆感，让歌单多一点民谣留白。",
+      moodTags: ["低速", "回忆", "留白"],
+      sourceTags: ["华语民谣", "叙事"],
+      vocalType: "男声",
+      energy: 2,
+    },
+    {
+      title: "なんでもないや",
+      artist: "RADWIMPS",
+      album: "君の名は。",
+      notes: "从动漫原声方向延伸，保留情绪张力，同时带一点明亮的电影感。",
+      moodTags: ["电影感", "回望", "释然"],
+      sourceTags: ["动漫原声", "日系摇滚"],
+      vocalType: "男声",
+      energy: 3,
+    },
+  ];
 }
 
 function readSystemPrompt() {
@@ -624,8 +698,10 @@ function buildRecommendedPlaylistMessages(request: GlmRecommendedPlaylistRequest
         "根据用户的 seedPlaylist 和 playlistAnalysis 生成一份可用于网易云搜索的推荐歌单。",
         "输出字段必须为：name, tracks。",
         "tracks 每项必须包含：title, artist, album, notes, moodTags, sourceTags, vocalType, energy。",
-        "推荐规则：不要推荐同名不同歌手的歌曲；同歌手歌曲可以少量出现但不要堆叠；优先沿分析中的风格方向找热度较高、可搜索到的歌曲。",
-        "notes 用中文说明推荐原因，必须具体到这首歌与用户种子歌单的关联。",
+        "推荐目标：耳目一新。推荐曲目要与 seedPlaylist 风格相似，偶尔可以做温和风格创新，但绝对不是同一首歌的不同版本。",
+        "硬性排除：不要推荐 seedPlaylist 中已有歌名；不要推荐同名不同歌手；不要推荐翻唱、Remix、Live、DJ 版、伴奏版、加速版、影视剪辑版等同曲变体。",
+        "推荐规则：同歌手歌曲可以少量出现但不要堆叠；优先沿分析中的风格方向找热度较高、可搜索到、但歌名不同的歌曲。",
+        "notes 用中文说明推荐原因，必须具体到这首歌和用户种子歌单的风格关联，而不是歌名关联。",
         "moodTags/sourceTags 使用中文短标签，各 2-5 个。",
         "vocalType 只能是：女声、男声、男女合唱、器乐。",
         "energy 是 1 到 5 的整数。",

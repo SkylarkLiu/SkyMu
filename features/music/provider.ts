@@ -1,4 +1,5 @@
 import { getNeteaseMusicProvider } from "./netease-provider";
+import { getLxMusicProvider } from "./lx-provider";
 import {
   loadOrCreateRecommendedPlaylist,
   type RecommendedPlaylist,
@@ -32,7 +33,7 @@ export type Track = {
   mood: string;
   scene: string;
   durationSeconds: number;
-  source?: "mock" | "netease";
+  source?: "mock" | "netease" | "lx";
   streamUrl?: string;
   albumArtUrl?: string;
   moodTags?: string[];
@@ -64,7 +65,7 @@ export type RecommendationDebugEntry = {
 };
 
 export type RecommendationDebug = {
-  source: "mock" | "netease";
+  source: "mock" | "netease" | "lx";
   totalQueries: number;
   queued: number;
   filtered: number;
@@ -104,6 +105,7 @@ export type MusicProvider = {
   previous(): Promise<ToolResult<PlaybackState>>;
   next(): Promise<ToolResult<PlaybackState>>;
   current(): Promise<ToolResult<PlaybackState>>;
+  setVolume?(volume: number): Promise<ToolResult<{ volume: number }>>;
   lyrics(trackId: string): Promise<ToolResult<{ trackId: string; lines: LyricLine[] }>>;
 };
 
@@ -286,6 +288,10 @@ export const mockMusicProvider: MusicProvider = {
 };
 
 export function getMusicProvider(): MusicProvider {
+  if (process.env.SKYMU_MUSIC_PROVIDER === "lx") {
+    return getLxMusicProvider();
+  }
+
   if (process.env.SKYMU_MUSIC_PROVIDER === "netease") {
     return getNeteaseMusicProvider();
   }

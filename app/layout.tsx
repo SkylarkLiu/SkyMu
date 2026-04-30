@@ -7,7 +7,7 @@ import { Providers } from "@/components/providers";
 
 export const metadata: Metadata = {
   title: "SkyMu",
-  description: "A quiet personal music agent powered by GLM.",
+  description: "A quiet personal music agent powered by a configurable brain provider.",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
